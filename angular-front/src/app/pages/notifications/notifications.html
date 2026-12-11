@@ -1,0 +1,36 @@
+<div class="container py-4 notifications-page">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h2 mb-0">Notifications</h1>
+    <button type="button" class="btn btn-sm btn-outline-secondary" (click)="notifications.refresh()">
+      <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Refresh
+    </button>
+  </div>
+  @if (notifications.error()) {
+    <app-notice heading="Notifications are unavailable. " [message]="notifications.error()" (retry)="notifications.refresh()" />
+  }
+  @if (!notifications.loaded()) {
+    <p role="status">Loading…</p>
+  } @else if (!notifications.items().length && !notifications.error()) {
+    <p class="text-body-secondary">Nothing yet. You are told here when an advisor decides one of your credit requests.</p>
+  } @else {
+    <ul class="list-group shadow-sm">
+      @for (item of notifications.items(); track item.id) {
+        <li class="list-group-item py-3 notification" [class.unseen]="!item.seen">
+          <div class="d-flex flex-wrap justify-content-between gap-2">
+            <p class="mb-1" [class.fw-semibold]="!item.seen">{{ item.message }}</p>
+            <span class="badge align-self-start" [class]="statusClass[item.status]">{{ statusLabel[item.status] }}</span>
+          </div>
+          @if (item.reason) {
+            <p class="mb-1 small">Reason: {{ item.reason }}</p>
+          }
+          <div class="d-flex justify-content-between align-items-center">
+            <small class="text-body-secondary">{{ item.createdAt | date: 'dd/MM/yyyy HH:mm' }}</small>
+            @if (!item.seen) {
+              <button type="button" class="btn btn-sm btn-link p-0 mark-seen" (click)="notifications.markSeen(item.id)">Mark as read</button>
+            }
+          </div>
+        </li>
+      }
+    </ul>
+  }
+</div>

@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "E-Bank microservices",
-    "description": "Run \"Sign up\" (or \"Sign in\") first: the token is saved for every other request. The password is generated once and kept in the collection variables.",
+    "description": "Run the Authentication folder first: it asks Keycloak for a client and an advisor token (demo accounts of keycloak/ebank-realm.json) and saves them for the other requests.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -14,84 +14,38 @@
       }
     ]
   },
-  "event": [
-    {
-      "listen": "prerequest",
-      "script": {
-        "type": "text/javascript",
-        "exec": [
-          "const v = pm.collectionVariables;",
-          "if (!v.get('email')) v.set('email', pm.variables.replaceIn('postman.{{$timestamp}}@example.com'));",
-          "if (!v.get('password')) v.set('password', pm.variables.replaceIn('{{$guid}}'));"
-        ]
-      }
-    }
-  ],
   "variable": [
     {
       "key": "gateway",
       "value": "http://localhost:9999"
     },
     {
+      "key": "keycloak",
+      "value": "http://localhost:8080/realms/ebank"
+    },
+    {
       "key": "token",
       "value": ""
     },
     {
-      "key": "email",
-      "value": ""
-    },
-    {
-      "key": "password",
+      "key": "advisorToken",
       "value": ""
     },
     {
       "key": "accountId",
       "value": ""
+    },
+    {
+      "key": "reference",
+      "value": ""
     }
   ],
   "item": [
     {
-      "name": "Authentication",
+      "name": "Authentication (Keycloak)",
       "item": [
         {
-          "name": "Sign up",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('status 201', () => pm.response.to.have.status(201));",
-                  "if (pm.response.code < 300) pm.collectionVariables.set('token', pm.response.json().token);"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "url": "{{gateway}}/AUTH-SERVICE/auth/signup",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"Postman\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "auth": {
-              "type": "noauth"
-            }
-          }
-        },
-        {
-          "name": "Sign in",
+          "name": "Client token (client1)",
           "event": [
             {
               "listen": "test",
@@ -99,28 +53,44 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('status 200', () => pm.response.to.have.status(200));",
-                  "if (pm.response.code < 300) pm.collectionVariables.set('token', pm.response.json().token);"
+                  "if (pm.response.code === 200) pm.collectionVariables.set('token', pm.response.json().access_token);"
                 ]
               }
             }
           ],
           "request": {
             "method": "POST",
-            "url": "{{gateway}}/AUTH-SERVICE/auth/login",
+            "url": "{{keycloak}}/protocol/openid-connect/token",
             "header": [
               {
                 "key": "Content-Type",
-                "value": "application/json"
+                "value": "application/x-www-form-urlencoded"
               }
             ],
             "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "ebank-tests"
+                },
+                {
+                  "key": "username",
+                  "value": "client1"
+                },
+                {
+                  "key": "password",
+                  "value": "client1-demo"
+                },
+                {
+                  "key": "scope",
+                  "value": "openid"
                 }
-              }
+              ]
             },
             "auth": {
               "type": "noauth"
@@ -128,22 +98,56 @@
           }
         },
         {
-          "name": "Who am I",
+          "name": "Advisor token (conseiller1)",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.collectionVariables.set('advisorToken', pm.response.json().access_token);"
                 ]
               }
             }
           ],
           "request": {
-            "method": "GET",
-            "url": "{{gateway}}/AUTH-SERVICE/auth/me",
-            "header": []
+            "method": "POST",
+            "url": "{{keycloak}}/protocol/openid-connect/token",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "ebank-tests"
+                },
+                {
+                  "key": "username",
+                  "value": "conseiller1"
+                },
+                {
+                  "key": "password",
+                  "value": "conseiller1-demo"
+                },
+                {
+                  "key": "scope",
+                  "value": "openid"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
           }
         },
         {
@@ -390,6 +394,290 @@
                 }
               }
             }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Credit service",
+      "item": [
+        {
+          "name": "Submit a request (client)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('pending with a reference', () => { const r = pm.response.json(); pm.expect(r.status).to.eql('PENDING'); pm.expect(r.reference).to.match(/^CR-/); });",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('reference', pm.response.json().reference);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/CREDIT-SERVICE/credits",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 50000,\n  \"durationMonths\": 24\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "My requests (client)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('contains the new request', () => pm.expect(pm.response.json().map(r => r.reference)).to.include(pm.collectionVariables.get('reference')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{gateway}}/CREDIT-SERVICE/credits/mine",
+            "header": []
+          }
+        },
+        {
+          "name": "Dashboard refused to a client",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{gateway}}/CREDIT-SERVICE/credits/stats",
+            "header": []
+          }
+        },
+        {
+          "name": "Decision refused to a client",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/CREDIT-SERVICE/credits/{{reference}}/decision",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"ACCEPTED\",\n  \"reason\": \"Myself\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Pending requests (advisor)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('the new request waits', () => pm.expect(pm.response.json().map(r => r.reference)).to.include(pm.collectionVariables.get('reference')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{gateway}}/CREDIT-SERVICE/credits?status=PENDING",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Refuse with a reason (advisor)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('refused', () => pm.expect(pm.response.json().status).to.eql('REFUSED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/CREDIT-SERVICE/credits/{{reference}}/decision",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"REFUSED\",\n  \"reason\": \"Revenus insuffisants\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Second decision refused (advisor)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/CREDIT-SERVICE/credits/{{reference}}/decision",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"ACCEPTED\",\n  \"reason\": \"Finalement oui\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Dashboard (advisor)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('counts', () => pm.expect(pm.response.json()).to.have.keys('from', 'to', 'pending', 'accepted', 'refused', 'total', 'averageDecisionSeconds'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{gateway}}/CREDIT-SERVICE/credits/stats",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Notification service",
+      "item": [
+        {
+          "name": "My notifications (client)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('a list', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{gateway}}/NOTIFICATION-SERVICE/notifications/mine",
+            "header": []
           }
         }
       ]

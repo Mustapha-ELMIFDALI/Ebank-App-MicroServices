@@ -2,6 +2,7 @@
 
 Application bancaire basée sur des microservices **Spring Boot / Spring Cloud**, un **agent IA** (Spring AI, Google Gemini)
 connecté aux services avec **MCP**, une application web **Angular 21** et un bot **Telegram**.
+La suite du projet ajoute les **demandes de crédit**, **Apache Kafka** et la connexion avec **Keycloak**.
 
 **Auteur :** Mustapha El Mifdali ([Mustapha-ELMIFDALI](https://github.com/Mustapha-ELMIFDALI))
 
@@ -19,13 +20,16 @@ connecté aux services avec **MCP**, une application web **Angular 21** et un bo
 8. [Tests et résultats](#8-tests-et-résultats)
 9. [Dépannage](#9-dépannage)
 10. [Limites connues](#10-limites-connues)
+11. [Demandes de crédit, Kafka et Keycloak](#11-demandes-de-crédit-kafka-et-keycloak-suite-du-projet)
 
 ## Fonctionnalités ajoutées au projet
 
 | Fonctionnalité | Détails |
 |---|---|
 | Application web Angular avec chat en streaming, mode clair et mode sombre | [Partie 6](#6-frontend-angular-partie-3) |
-| Inscription et connexion avec BCrypt et JWT | [Partie 7](#7-sécurité) |
+| Connexion Keycloak (OpenID Connect, PKCE) avec les rôles client et conseiller | [Partie 11.4](#114-sécurité-avec-keycloak) |
+| Demandes de crédit, décision du conseiller et tableau de bord | [Partie 11](#11-demandes-de-crédit-kafka-et-keycloak-suite-du-projet) |
+| Événements Kafka publiés après l'enregistrement, notifications sans doublon | [Partie 11.3](#113-configuration-de-kafka) |
 | Tests reproductibles de l'API et de la sécurité | [Partie 8](#8-tests-et-résultats) |
 
 ---
@@ -35,8 +39,12 @@ connecté aux services avec **MCP**, une application web **Angular 21** et un bo
 ```mermaid
 flowchart LR
     U([Navigateur]) --> WEB[angular-front :4200]
-    WEB -->|REST + JWT| GW[gateway-service :9999]
-    GW --> AUTH[auth-service :8059]
+    U -->|connexion OIDC| KC[Keycloak :8080]
+    WEB -->|REST + token Keycloak| GW[gateway-service :9999]
+    GW --> CR[credit-service :8061]
+    GW --> NS[notification-service :8062]
+    CR -->|événements| K[(Kafka :9092)]
+    K -->|décisions| NS
     GW --> CS[customer-service :8085]
     GW --> ES[ebank-service :8057]
     GW --> BOT[ebank-bot :8058]
@@ -46,14 +54,17 @@ flowchart LR
     BOT -->|LLM| AI[Google Gemini]
     TG([Telegram]) <-->|long polling| BOT
     DC([Discord]) <-->|WebSocket| BOT
-    AUTH & CS & ES & BOT & GW -.enregistrement.-> EU[discovery-service :8761]
+    CR & NS & CS & ES & BOT & GW -.enregistrement.-> EU[discovery-service :8761]
 ```
 
 | Service | Port | Rôle | Données |
 |---|---|---|---|
 | `discovery-service` | 8761 | Annuaire Eureka | aucune |
-| `gateway-service` | 9999 | Point d'entrée unique : routage dynamique, CORS, vérification du JWT | aucune |
-| `auth-service` | 8059 | Inscription, connexion, JWT | fichier H2, conservé après un redémarrage |
+| `gateway-service` | 9999 | Point d'entrée unique : routage dynamique, CORS, vérification du token et des rôles | aucune |
+| Keycloak | 8080 | Connexion OpenID Connect, comptes et rôles (Docker) | volume Docker |
+| Kafka | 9092 | Événements des demandes de crédit (Docker) | dans le conteneur |
+| `credit-service` | 8061 | Demandes de crédit, décisions, tableau de bord | fichier H2, conservé après un redémarrage |
+| `notification-service` | 8062 | Notifications des clients, construites à partir de Kafka | fichier H2, conservé après un redémarrage |
 | `customer-service` | 8085 | Gestion des clients via REST et MCP | H2 en mémoire, 3 clients insérés au démarrage |
 | `ebank-service` | 8057 | Gestion des comptes bancaires via REST et MCP | H2 en mémoire, 15 comptes insérés au démarrage |
 | `ebank-bot` | 8058 | Agent IA pour le web, Telegram et Discord | mémoire des conversations |
@@ -90,7 +101,8 @@ sequenceDiagram
 | Backend | Spring Boot 4.1.1, Spring Data JPA, H2, Lombok, springdoc |
 | Microservices | Spring Cloud 2025.1.3 : Gateway, Eureka, OpenFeign, Resilience4j |
 | Intelligence artificielle | Spring AI 2.0.1, Google Gemini, MCP (streamable HTTP) |
-| Sécurité | Spring Security, OAuth2 Resource Server, JWT, BCrypt |
+| Sécurité | Keycloak 26, OpenID Connect, Spring Security OAuth2 Resource Server, keycloak-js |
+| Messagerie | Apache Kafka 3.9 (KRaft), Spring for Apache Kafka |
 | Bots | TelegramBots 10.3, JDA 6.4 (Discord) |
 | Frontend | Angular 21 (signals, signal forms), Bootstrap 5, ngx-markdown |
 
@@ -102,7 +114,9 @@ sequenceDiagram
 ebank-ms-app/
 ├── discovery-service/      serveur Eureka
 ├── gateway-service/        gateway et règles de sécurité
-├── auth-service/           utilisateurs, BCrypt, JWT
+├── credit-service/         demandes de crédit, outbox et producteur Kafka
+├── notification-service/   consommateur Kafka et notifications
+├── keycloak/               realm ebank importé au démarrage
 ├── customer-service/
 │   └── .../customerservice
 │       ├── entities/       Customer
@@ -128,6 +142,7 @@ ebank-ms-app/
 ├── tests/                  tests de bout en bout et de sécurité
 ├── scripts/                start-all et stop-all
 ├── docs/                   captures, collection Postman, guide des bots
+├── docker-compose.yml      Kafka et Keycloak
 └── .env.example            modèle de configuration
 ```
 
@@ -135,7 +150,7 @@ ebank-ms-app/
 
 ## 3. Installation et démarrage
 
-**Prérequis :** Windows, Java 21, Node 22 ou plus récent et une [clé API Gemini](https://aistudio.google.com/apikey).
+**Prérequis :** Windows, Java 21, Node 22 ou plus récent, Docker Desktop et une [clé API Gemini](https://aistudio.google.com/apikey).
 
 **1. Créer la configuration**
 
@@ -146,7 +161,6 @@ Copy-Item .env.example .env
 | Variable | Obligatoire | Utilité |
 |---|---|---|
 | `GEMINI_API_KEY` | oui | Accès à Gemini |
-| `JWT_SECRET` | générée | Signe les tokens de connexion, créée par le script de démarrage |
 | `GEMINI_MODEL` | non | Valeur par défaut : `gemini-3.5-flash-lite` |
 | `TELEGRAM_BOT_TOKEN` | non | Active le bot Telegram |
 | `TELEGRAM_ALLOWED_USERS` | avec Telegram | Identifiants autorisés à utiliser le bot |
@@ -161,10 +175,11 @@ Le fichier `.env` est ignoré par Git. Il ne doit jamais être commité.
 powershell -ExecutionPolicy Bypass -File scripts\start-all.ps1 -Build
 ```
 
+Le script démarre d'abord Kafka et Keycloak avec Docker Compose, puis les services.
 L'option `-Build` n'est nécessaire que la première fois et après une modification du code Java.
 
-**3. Ouvrir <http://localhost:4200>** et cliquer sur **Create an account** pour créer un compte.
-Il n'existe aucun utilisateur ni mot de passe par défaut.
+**3. Ouvrir <http://localhost:4200>** et cliquer sur **Sign in with Keycloak**. Les comptes de démonstration sont
+dans la [partie 11.5](#115-comptes-de-démonstration). **Create a client account** crée un nouveau compte client.
 
 **4. Arrêter l'application**
 
@@ -172,7 +187,10 @@ Il n'existe aucun utilisateur ni mot de passe par défaut.
 powershell -ExecutionPolicy Bypass -File scripts\stop-all.ps1
 ```
 
-Depuis un IDE, respecter cet ordre : discovery, customer, ebank, auth, gateway, bot, puis `npm start` dans `angular-front`.
+L'option `-Infra` arrête aussi les conteneurs Kafka et Keycloak.
+
+Depuis un IDE, lancer d'abord `docker compose up -d --wait`, puis respecter cet ordre : discovery, customer, ebank,
+credit, notification, gateway, bot, puis `npm start` dans `angular-front`.
 Le bot démarre après les deux services métier, car il récupère leurs tools MCP au démarrage.
 
 ---
@@ -255,13 +273,14 @@ DiscoveryClientRouteDefinitionLocator dynamicRoutes(ReactiveDiscoveryClient rdc,
 
 | Adresse via la gateway | Service |
 |---|---|
-| `http://localhost:9999/AUTH-SERVICE/auth/login` | auth-service |
+| `http://localhost:9999/CREDIT-SERVICE/credits` | credit-service |
+| `http://localhost:9999/NOTIFICATION-SERVICE/notifications/mine` | notification-service |
 | `http://localhost:9999/CUSTOMER-SERVICE/customers` | customer-service |
 | `http://localhost:9999/EBANK-SERVICE/accounts` | ebank-service |
 | `http://localhost:9999/EBANK-BOT/chatStream?query=...` | ebank-bot |
 
-Les routes métier exigent l'en-tête `Authorization: Bearer <token>`. Un navigateur qui les ouvre directement reçoit
-une erreur 401.
+Les routes métier exigent l'en-tête `Authorization: Bearer <token>`, avec un token émis par Keycloak. Un navigateur
+qui les ouvre directement reçoit une erreur 401, et un rôle insuffisant reçoit une erreur 403.
 
 ### 4.6 Discovery service
 
@@ -276,13 +295,15 @@ Tous les services s'enregistrent auprès d'Eureka : <http://localhost:8761>.
 | customer-service | <http://localhost:8085/swagger-ui/index.html> |
 | ebank-service | <http://localhost:8057/swagger-ui/index.html> |
 | ebank-bot | <http://localhost:8058/swagger-ui/index.html> |
-| auth-service | <http://localhost:8059/swagger-ui/index.html> |
+| credit-service | <http://localhost:8061/swagger-ui/index.html> |
+| notification-service | <http://localhost:8062/swagger-ui/index.html> |
 
 ![Interface Swagger de customer-service](docs/screens/29-swagger-customer.jpg)
 
 **Postman :** importer [docs/ebank.postman_collection.json](docs/ebank.postman_collection.json) et exécuter la collection
-depuis le début. La première requête crée un utilisateur et enregistre le token pour les suivantes. Résultat de la
-collection, exécutée avec Newman, l'outil en ligne de commande de Postman (15 assertions, 0 échec) :
+depuis le début. Les deux premières requêtes demandent à Keycloak un token client et un token conseiller, utilisés
+par les suivantes. La collection, exécutée avec Newman, l'outil en ligne de commande de Postman, donne 29 assertions
+réussies et 0 échec le 11 décembre 2026. La capture ci-dessous date de la version précédente (15 assertions) :
 
 ![Résultats Postman](docs/screens/37-postman-report.jpg)
 
@@ -381,12 +402,12 @@ Configuration : [guide Telegram et Discord](docs/TELEGRAM_DISCORD.md).
 - Mode clair et mode sombre, interface responsive à partir de 320 px.
 - Les photos sont des illustrations générées par intelligence artificielle.
 
-### Connexion et inscription
+### Connexion
 
-| | Mode clair | Mode sombre |
-|---|---|---|
-| Connexion | ![](docs/screens/01-login-light.jpg) | ![](docs/screens/02-login-dark.jpg) |
-| Inscription | ![](docs/screens/03-signup-light.jpg) | ![](docs/screens/04-signup-dark.jpg) |
+La connexion et l'inscription se font sur Keycloak. Les captures de la version précédente, avec auth-service,
+restent dans `docs/screens` (01 à 06).
+
+![Connexion avec Keycloak](docs/screens/50-keycloak-sign-in.jpg)
 
 ### Accueil
 
@@ -424,9 +445,9 @@ Configuration : [guide Telegram et Discord](docs/TELEGRAM_DISCORD.md).
 
 ### Version mobile
 
-| Connexion | Inscription | Accueil | Menu |
-|---|---|---|---|
-| ![](docs/screens/05-mobile-login-light.jpg) | ![](docs/screens/06-mobile-signup-dark.jpg) | ![](docs/screens/23-mobile-home-light.jpg) | ![](docs/screens/24-mobile-menu-light.jpg) |
+| Accueil | Menu |
+|---|---|
+| ![](docs/screens/23-mobile-home-light.jpg) | ![](docs/screens/24-mobile-menu-light.jpg) |
 
 | Comptes | Clients | Chatbot |
 |---|---|---|
@@ -438,9 +459,10 @@ Configuration : [guide Telegram et Discord](docs/TELEGRAM_DISCORD.md).
 
 | Protection | Détails |
 |---|---|
-| Mots de passe | Hachés avec BCrypt, jamais retournés par l'API |
-| Attaque par force brute | Cinq échecs de connexion bloquent l'adresse e-mail pendant cinq minutes |
-| Tokens | JWT HS256, valides 8 heures, vérifiés par la gateway |
+| Connexion | Keycloak, OpenID Connect avec PKCE : les mots de passe ne passent jamais par l'application |
+| Attaque par force brute | Keycloak bloque le compte après cinq mots de passe faux |
+| Tokens | Signés RS256 par Keycloak, valides 5 minutes, renouvelés par Angular et gardés en mémoire |
+| Rôles | `CLIENT` et `CONSEILLER`, vérifiés par la gateway puis par chaque service de crédit |
 | Gateway fermée | Toute route non déclarée est refusée : `/mcp`, console H2, endpoints Actuator internes |
 | Réseau | Tous les services écoutent uniquement sur `127.0.0.1` |
 | Console H2 | Désactivée, sauf si `H2_CONSOLE=true` |
@@ -452,26 +474,21 @@ Configuration : [guide Telegram et Discord](docs/TELEGRAM_DISCORD.md).
 
 ## 8. Tests et résultats
 
-Résultats du 22 novembre 2026 :
+Résultats du 11 décembre 2026 :
 
 | Test | Réussis | Échoués | Exécution |
 |---|---|---|---|
-| Tests unitaires et de contexte Java | 24 | 0 | `.\mvnw.cmd test` dans chaque service |
-| Tests unitaires Angular | 4 | 0 | `npm test` dans `angular-front` |
-| API, MCP et agent, de bout en bout | 30 | 0 | `node tests/api.test.mjs` |
-| Attaques de sécurité | 45 | 0 | `node tests/security.test.mjs` |
-| Collection Postman | 15 | 0 | Postman ou Newman |
+| credit-service et notification-service (unitaires et contexte) | 9 | 0 | `.\mvnw.cmd test` dans chaque service |
+| Tests unitaires Angular | 5 | 0 | `npm test` dans `angular-front` |
+| Demandes de crédit, droits et Kafka, de bout en bout | 35 | 0 | `node tests/credit.test.mjs` |
+| API, MCP et agent, de bout en bout | 32 | 0 | `node tests/api.test.mjs` |
+| Attaques de sécurité | 50 | 0 | `node tests/security.test.mjs` |
+| Collection Postman | 29 | 0 | Postman ou Newman |
 
-Les deux scripts Node nécessitent que l'application soit démarrée. Ils créent des utilisateurs, un client et un compte
-de test : il faut donc utiliser une base d'utilisateurs temporaire. Dans le terminal qui démarre l'application,
-exécuter d'abord :
+Les scripts Node nécessitent que l'application soit démarrée. Ils se connectent avec les comptes de démonstration de
+Keycloak et créent des demandes de crédit, un client et un compte de test.
 
-```powershell
-$env:AUTH_DB_URL = 'jdbc:h2:mem:auth-test;DB_CLOSE_DELAY=-1'
-```
-
-Les captures des tests de bout en bout proviennent d'une copie séparée des services, sur d'autres ports (18085, 18057...),
-afin de ne pas modifier les données réelles.
+Les captures ci-dessous datent du 22 novembre 2026, avant Keycloak.
 
 ### Tests unitaires
 
@@ -495,7 +512,10 @@ afin de ne pas modifier les données réelles.
 | Un service ne démarre pas | Consulter `.run\<service>.log` |
 | Erreur 503 de la gateway juste après le démarrage | Attendre 15 secondes, le temps de l'enregistrement dans Eureka |
 | `127.0.0.1:4200` ne répond pas | Utiliser `http://localhost:4200` |
-| Erreur 401 sur une adresse de la gateway | Se connecter et envoyer le token Bearer |
+| Erreur 401 sur une adresse de la gateway | Se connecter et envoyer le token Bearer émis par Keycloak |
+| Erreur 403 | Le compte n'a pas le rôle demandé : client pour déposer, conseiller pour décider |
+| *Keycloak cannot be reached* sur la page de connexion | Démarrer Docker Desktop, puis `docker compose up -d --wait` |
+| Les événements ne partent pas | Kafka est arrêté : ils attendent dans la table outbox de credit-service et partent à son retour |
 | Le bot indique qu'il est indisponible | Gemini est surchargé ou le quota est dépassé : patienter ou changer `GEMINI_MODEL` |
 | Telegram répond *Accès non autorisé* | Ajouter l'identifiant à `TELEGRAM_ALLOWED_USERS` et redémarrer |
 | `409 Conflict` avec Telegram | Un autre programme utilise le même token |
@@ -505,7 +525,179 @@ afin de ne pas modifier les données réelles.
 - Les clients et les comptes sont stockés en mémoire : un redémarrage restaure les données de démonstration.
 - Les ports directs (8085, 8057, 8058) ne demandent pas de token, afin de permettre l'utilisation de Swagger et des
   clients MCP sur cette machine. Ils ne doivent pas être exposés.
-- Il n'y a pas de rôles : toute personne inscrite est considérée comme banquier et voit tous les clients.
-- Le token est conservé dans `localStorage`. En production, utiliser un fournisseur d'identité comme Keycloak.
-- Le service de configuration et le déploiement Docker ne font pas partie de cette version.
+- Les rôles s'appliquent aux demandes de crédit. Les pages clients et comptes restent ouvertes à tout utilisateur connecté.
+- Le realm Keycloak de démonstration contient des mots de passe connus et le client `ebank-tests`, qui accepte un mot de passe :
+  à retirer en dehors d'un poste de développement. Keycloak tourne en mode `start-dev`, sans HTTPS.
+- Kafka n'a qu'un nœud, sans réplication.
+- Le dépôt d'une demande depuis Telegram par MCP est prévu dans la partie 3.
+- Le service de configuration et le déploiement Docker des microservices ne font pas partie de cette version.
 - Discord reste à tester avec un vrai bot.
+
+---
+
+## 11. Demandes de crédit, Kafka et Keycloak (suite du projet)
+
+Un client dépose une demande de crédit, un conseiller l'accepte ou la refuse avec un motif, et le client est notifié.
+Cette partie ajoute deux microservices, Apache Kafka et Keycloak.
+
+### 11.1 Architecture
+
+```mermaid
+flowchart LR
+    C([Client]) -->|connexion OIDC + PKCE| KC[Keycloak :8080<br/>realm ebank]
+    A([Conseiller]) -->|connexion OIDC + PKCE| KC
+    C --> WEB[angular-front :4200]
+    A --> WEB
+    WEB -->|Bearer token| GW[gateway-service :9999<br/>rôles CLIENT / CONSEILLER]
+    GW --> CR[credit-service :8061<br/>H2 credit-db]
+    GW --> NS[notification-service :8062<br/>H2 notification-db]
+    CR -.->|clés publiques| KC
+    NS -.->|clés publiques| KC
+    GW -.->|clés publiques| KC
+    CR -->|outbox puis credit.created<br/>clé = référence| K[(Kafka :9092)]
+    CR -->|outbox puis credit.decided<br/>clé = référence| K
+    K -->|credit.decided| NS
+    T([Client sur Telegram]) -.->|partie 3 : outil MCP| BOT[ebank-bot :8058]
+    BOT -.->|MCP| CR
+```
+
+| Service | Port | Rôle | Données |
+|---|---|---|---|
+| `credit-service` | 8061 | Dépôt, consultation et décision des demandes, indicateurs du tableau de bord | fichier H2 `data/credit-db` |
+| `notification-service` | 8062 | Consomme les décisions dans Kafka et enregistre les notifications des clients | fichier H2 `data/notification-db` |
+| Keycloak | 8080 | Connexion OpenID Connect, rôles `CLIENT` et `CONSEILLER` | volume Docker `keycloak-data` |
+| Kafka | 9092 | Topics `credit.created` et `credit.decided`, 3 partitions | dans le conteneur |
+
+Le dépôt depuis Telegram par MCP est la partie 3 du travail. `credit-service` est déjà prêt à l'accepter :
+le même service enregistre les demandes des deux canaux et le canal est conservé (`ANGULAR` ou `TELEGRAM`).
+
+### 11.2 Lancement
+
+Docker Desktop doit être démarré. Le script lance Kafka et Keycloak, puis les sept services et Angular :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\start-all.ps1 -Build
+```
+
+Pour lancer seulement l'infrastructure :
+
+```powershell
+docker compose up -d --wait
+```
+
+Pour tout arrêter, conteneurs compris (les données restent) :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\stop-all.ps1 -Infra
+```
+
+### 11.3 Configuration de Kafka
+
+Kafka tourne en mode KRaft (sans ZooKeeper) dans [docker-compose.yml](docker-compose.yml), sur un seul nœud.
+
+| Élément | Valeur | Pourquoi |
+|---|---|---|
+| Adresse | `localhost:9092`, variable `KAFKA_BOOTSTRAP` | écoute seulement sur cette machine |
+| Topics | `credit.created`, `credit.decided` | créés au démarrage par `credit-service`, 3 partitions |
+| Clé des messages | référence de la demande | les événements d'une demande restent dans l'ordre, sur la même partition |
+| Producteur | `acks=all`, idempotence activée | un message confirmé est écrit |
+| Consommateur | groupe `notification-service`, `auto-offset-reset=earliest`, acquittement après chaque message | un consommateur arrêté reprend là où il s'était arrêté |
+
+Les événements sont publiés **après l'enregistrement en base** grâce à une table outbox :
+la demande et son événement sont écrits dans la même transaction, puis `OutboxRelay` envoie les événements
+à Kafka dans l'ordre et ne les marque envoyés qu'après la confirmation de Kafka. Si Kafka est arrêté,
+les événements attendent dans la table et partent dès son retour.
+
+Chaque événement a un `eventId` unique :
+
+```json
+{
+  "eventId": "6f1c…", "type": "CREDIT_DECIDED", "occurredAt": "2026-12-11T11:02:41Z",
+  "reference": "CR-20261211-K7Q2MX", "clientId": "623d4330-…", "clientName": "Amina Alaoui",
+  "amount": 50000.00, "durationMonths": 24, "status": "REFUSED", "channel": "TELEGRAM",
+  "reason": "Revenus insuffisants", "createdAt": "2026-12-11T10:58:12Z", "decidedAt": "2026-12-11T11:02:41Z"
+}
+```
+
+`notification-service` stocke `eventId` avec une contrainte d'unicité : le même événement reçu deux fois ne crée qu'une notification.
+
+### 11.4 Sécurité avec Keycloak
+
+Le realm `ebank` est importé au premier démarrage depuis [keycloak/ebank-realm.json](keycloak/ebank-realm.json).
+
+| Élément | Configuration |
+|---|---|
+| Client Angular | `ebank-angular`, public, flux authorization code avec PKCE S256, pas de mot de passe accepté |
+| Rôles | `CLIENT` (rôle par défaut des nouveaux comptes), `CONSEILLER` |
+| Tokens | access token de 5 minutes, renouvelé par Angular, gardé en mémoire et jamais dans `localStorage` |
+| Vérification | la gateway, `credit-service` et `notification-service` vérifient chacun la signature, l'émetteur et l'expiration |
+| Protection | blocage temporaire après 5 mots de passe faux |
+
+Les droits sont appliqués côté serveur :
+
+| Action | CLIENT | CONSEILLER |
+|---|---|---|
+| Déposer une demande `POST /credits` | oui | non |
+| Lister ses demandes `GET /credits/mine` | oui | non |
+| Lire une demande `GET /credits/{reference}` | seulement la sienne (sinon 403) | oui |
+| Lister toutes les demandes `GET /credits` | non (403) | oui |
+| Décider `POST /credits/{reference}/decision` | non (403) | oui |
+| Tableau de bord `GET /credits/stats` | non (403) | oui |
+| Ses notifications `GET /notifications/mine` | oui | non |
+
+`credit-service` lit l'identité du client dans le token (`sub`, `name`, `email`) : le corps de la requête ne contient
+que le montant et la durée, un client ne peut pas déposer au nom d'un autre.
+
+### 11.5 Comptes de démonstration
+
+| Utilisateur | Mot de passe | Rôle |
+|---|---|---|
+| `client1` (Amina Alaoui) | `client1-demo` | CLIENT |
+| `client2` (Youssef Bennani) | `client2-demo` | CLIENT |
+| `conseiller1` (Karim Tazi) | `conseiller1-demo` | CONSEILLER |
+
+Console d'administration Keycloak : <http://localhost:8080/admin>, `admin` / `admin` par défaut (variable `KEYCLOAK_ADMIN_PASSWORD`).
+Ces comptes et le client `ebank-tests`, qui sert aux tests automatiques, n'existent que pour la démonstration.
+
+### 11.6 API de credit-service
+
+Via la gateway : `http://localhost:9999/CREDIT-SERVICE/...`
+
+| Méthode | Chemin | Résultat |
+|---|---|---|
+| POST | `/credits` | Dépôt : `{"amount":50000,"durationMonths":24}`, réponse 201 avec la référence et le statut `PENDING` |
+| GET | `/credits/mine` | Les demandes du client connecté |
+| GET | `/credits?status=PENDING&from=2026-12-01&to=2026-12-31` | Toutes les demandes, filtrées par statut et période de dépôt |
+| GET | `/credits/{reference}` | Une demande |
+| POST | `/credits/{reference}/decision` | `{"decision":"REFUSED","reason":"Revenus insuffisants"}`, 409 si déjà traitée |
+| GET | `/credits/stats?from=…&to=…` | En attente, acceptées, refusées, délai moyen de décision en secondes |
+| POST | `/credits/{reference}/events/replay` | Démonstration : renvoie le même événement de décision à Kafka |
+
+Montant de 1 000 à 2 000 000 MAD, durée de 3 à 360 mois. Les dates de la période sont lues à l'heure de Casablanca, jour de fin inclus.
+
+### 11.7 Scénarios à tester
+
+| # | Scénario | Résultat attendu |
+|---|---|---|
+| 1 | `client1` dépose 50 000 MAD sur 24 mois depuis la page Credit, vérifie le récapitulatif puis confirme | référence `CR-AAAAMMJJ-XXXXXX`, statut Pending |
+| 2 | `conseiller1` ouvre Advisor | la demande apparaît, compteur En attente +1 |
+| 3 | `conseiller1` refuse avec un motif | compteurs et délai moyen mis à jour, statut et motif visibles dans l'espace de `client1` |
+| 4 | `client1` ouvre Notifications | une notification « refused » avec le motif |
+| 5 | `client2` appelle `GET /credits/{référence de client1}` | 403 |
+| 6 | `client1` appelle `GET /credits/stats` ou `POST /credits/{référence}/decision` | 403 |
+| 7 | Arrêter `notification-service`, décider une demande, redémarrer le service | la notification arrive après le redémarrage |
+| 8 | Bouton Replay event (ou `POST /credits/{référence}/events/replay`) | même `eventId` renvoyé, toujours une seule notification |
+| 9 | Décider deux fois la même demande | 409, la première décision est conservée |
+
+Les scénarios 5 à 9 sont automatisés :
+
+```powershell
+node tests\credit.test.mjs
+```
+
+### 11.8 Captures d'écran
+
+| Espace client | Tableau de bord conseiller |
+|---|---|
+| ![Demandes du client](docs/screens/51-credit-client.jpg) | ![Tableau de bord conseiller](docs/screens/52-advisor-dashboard.jpg) |
+| Notifications ![Notifications](docs/screens/53-notifications.jpg) | Connexion ![Connexion Keycloak](docs/screens/50-keycloak-sign-in.jpg) |

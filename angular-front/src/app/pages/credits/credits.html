@@ -1,0 +1,106 @@
+<section class="banner banner-credits">
+  <img src="images/savings-account.jpg" alt="" />
+  <div class="container py-4">
+    <div class="banner-text">
+      <h1 class="fw-bold">Credit requests</h1>
+      <p class="lead mb-0">Ask for a credit, follow the advisor's answer.</p>
+    </div>
+  </div>
+</section>
+
+<div class="container py-4">
+  <div class="row g-4">
+    <section class="col-lg-5" aria-labelledby="new-credit-title">
+      <div class="card shadow-sm">
+        <div class="card-body p-4">
+          <h2 id="new-credit-title" class="h4">New request</h2>
+
+          @if (submitted(); as saved) {
+            <div class="alert alert-success submitted" role="status">
+              <p class="mb-1">Your request is recorded and waits for an advisor.</p>
+              <p class="mb-0">Reference: <strong class="reference">{{ saved.reference }}</strong></p>
+            </div>
+          }
+
+          @if (review(); as request) {
+            <div class="review" role="region" aria-labelledby="review-title">
+              <h3 id="review-title" class="h6 text-body-secondary">Check before you confirm</h3>
+              <dl class="row mb-3">
+                <dt class="col-6">Amount</dt><dd class="col-6 amount fw-bold">{{ request.amount | number: '1.2-2' }} MAD</dd>
+                <dt class="col-6">Duration</dt><dd class="col-6">{{ request.durationMonths }} months</dd>
+              </dl>
+              @if (failure()) {
+                <p class="alert alert-danger" role="alert">{{ failure() }}</p>
+              }
+              <div class="d-flex gap-2">
+                <button type="button" class="btn btn-primary flex-grow-1 confirm" [disabled]="sending()" (click)="confirm()">
+                  {{ sending() ? 'Sending…' : 'Confirm the request' }}
+                </button>
+                <button type="button" class="btn btn-outline-secondary" [disabled]="sending()" (click)="edit()">Change</button>
+              </div>
+            </div>
+          } @else {
+            <form novalidate (submit)="check($event)">
+              <div class="mb-3">
+                <label class="form-label" for="credit-amount">Amount, MAD</label>
+                <input id="credit-amount" class="form-control amount-input" type="text" inputmode="decimal" autocomplete="off"
+                  placeholder="50000" [formField]="creditForm.amount" />
+                @if (creditForm.amount().touched() && creditForm.amount().invalid()) {
+                  <div class="invalid-feedback d-block">{{ creditForm.amount().errors()[0].message }}</div>
+                }
+              </div>
+              <div class="mb-3">
+                <label class="form-label" for="credit-duration">Duration, months</label>
+                <input id="credit-duration" class="form-control" type="text" inputmode="numeric" autocomplete="off"
+                  [formField]="creditForm.durationMonths" />
+                @if (creditForm.durationMonths().touched() && creditForm.durationMonths().invalid()) {
+                  <div class="invalid-feedback d-block">{{ creditForm.durationMonths().errors()[0].message }}</div>
+                }
+              </div>
+              <button class="btn btn-primary w-100 review-request" type="submit">Review the request</button>
+            </form>
+          }
+        </div>
+      </div>
+    </section>
+
+    <section class="col-lg-7" aria-labelledby="my-credits-title">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 id="my-credits-title" class="h4 mb-0">My requests</h2>
+        <button type="button" class="btn btn-sm btn-outline-secondary" (click)="load()">
+          <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Refresh
+        </button>
+      </div>
+      @if (loadError()) {
+        <app-notice heading="Your requests are unavailable. " [message]="loadError()" (retry)="load()" />
+      } @else if (loading() && !requests().length) {
+        <p role="status">Loading your requests…</p>
+      } @else if (!requests().length) {
+        <p class="text-body-secondary">No request yet. The ones sent from Telegram appear here too.</p>
+      } @else {
+        <ul class="list-group shadow-sm my-credits">
+          @for (request of requests(); track request.reference) {
+            <li class="list-group-item py-3">
+              <div class="d-flex flex-wrap justify-content-between gap-2">
+                <div>
+                  <strong class="reference">{{ request.reference }}</strong>
+                  <span class="badge text-bg-light border ms-1">{{ channelLabel[request.channel] }}</span>
+                </div>
+                <span class="badge status" [class]="statusClass[request.status]">{{ statusLabel[request.status] }}</span>
+              </div>
+              <p class="mb-1 mt-1">
+                <span class="amount fw-semibold">{{ request.amount | number: '1.2-2' }} MAD</span>
+                over {{ request.durationMonths }} months, sent {{ request.createdAt | date: 'dd/MM/yyyy HH:mm' }}
+              </p>
+              @if (request.reason) {
+                <p class="mb-0 small text-body-secondary">
+                  Advisor, {{ request.decidedAt | date: 'dd/MM/yyyy HH:mm' }}: {{ request.reason }}
+                </p>
+              }
+            </li>
+          }
+        </ul>
+      }
+    </section>
+  </div>
+</div>

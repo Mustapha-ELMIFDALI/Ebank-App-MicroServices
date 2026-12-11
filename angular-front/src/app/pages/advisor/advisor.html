@@ -1,0 +1,175 @@
+<div class="container py-4 advisor-page">
+  <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
+    <div>
+      <h1 class="h2 mb-1">Advisor dashboard</h1>
+      <p class="text-body-secondary mb-0">Credit requests from the web and from Telegram, by submission date.</p>
+    </div>
+    <form class="row g-2 align-items-end period" (submit)="$event.preventDefault()" aria-label="Submission period">
+      <div class="col-6 col-sm-auto">
+        <label class="form-label small mb-1" for="period-from">From</label>
+        <input #fromInput id="period-from" class="form-control" type="date" [value]="period().from" (change)="setPeriod({ from: fromInput.value })" />
+      </div>
+      <div class="col-6 col-sm-auto">
+        <label class="form-label small mb-1" for="period-to">To</label>
+        <input #toInput id="period-to" class="form-control" type="date" [value]="period().to" (change)="setPeriod({ to: toInput.value })" />
+      </div>
+      <div class="col-auto">
+        <button type="button" class="btn btn-outline-secondary" (click)="reset()">All dates</button>
+      </div>
+    </form>
+  </div>
+
+  @if (periodError()) {
+    <p class="alert alert-warning" role="alert">{{ periodError() }}</p>
+  }
+  @if (error()) {
+    <app-notice heading="The dashboard is unavailable. " [message]="error()" (retry)="load()" />
+  }
+
+  @if (stats(); as s) {
+    <div class="row g-3 mb-4 kpis" role="region" aria-label="Indicators">
+      <div class="col-6 col-lg-3">
+        <div class="card shadow-sm h-100"><div class="card-body">
+          <p class="text-body-secondary small mb-1">Pending</p>
+          <p class="display-6 fw-bold mb-0 kpi-pending">{{ s.pending }}</p>
+        </div></div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="card shadow-sm h-100"><div class="card-body">
+          <p class="text-body-secondary small mb-1">Accepted</p>
+          <p class="display-6 fw-bold mb-0 text-success-emphasis kpi-accepted">{{ s.accepted }}</p>
+        </div></div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="card shadow-sm h-100"><div class="card-body">
+          <p class="text-body-secondary small mb-1">Refused</p>
+          <p class="display-6 fw-bold mb-0 text-danger-emphasis kpi-refused">{{ s.refused }}</p>
+        </div></div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="card shadow-sm h-100"><div class="card-body">
+          <p class="text-body-secondary small mb-1">Average time to decide</p>
+          <p class="display-6 fw-bold mb-0 kpi-delay">{{ durationLabel(s.averageDecisionSeconds) }}</p>
+        </div></div>
+      </div>
+    </div>
+  }
+
+  @if (info()) {
+    <p class="alert alert-info alert-dismissible info" role="status">
+      {{ info() }}
+      <button type="button" class="btn-close" aria-label="Dismiss" (click)="info.set('')"></button>
+    </p>
+  }
+
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <h2 class="h4 mb-0">Requests</h2>
+    <select #statusInput class="form-select w-auto status-filter" aria-label="Filter by status" (change)="setPeriod({ status: statusOf(statusInput.value) })">
+      <option value="" [selected]="!period().status">All statuses</option>
+      <option value="PENDING" [selected]="period().status === 'PENDING'">Pending</option>
+      <option value="ACCEPTED" [selected]="period().status === 'ACCEPTED'">Accepted</option>
+      <option value="REFUSED" [selected]="period().status === 'REFUSED'">Refused</option>
+    </select>
+  </div>
+
+  @if (loading() && !requests().length) {
+    <p role="status">Loading requests…</p>
+  } @else if (!requests().length) {
+    <p class="text-body-secondary">No request in this period.</p>
+  } @else {
+    <div class="table-responsive" role="region" aria-label="Credit requests" tabindex="0">
+      <table class="table table-bordered table-striped table-hover align-middle shadow-sm requests-table">
+        <thead class="table-dark">
+          <tr>
+            <th scope="col">Reference</th>
+            <th scope="col">Client</th>
+            <th scope="col">Amount</th>
+            <th scope="col">Months</th>
+            <th scope="col">Channel</th>
+            <th scope="col">Submitted</th>
+            <th scope="col">Status</th>
+            <th scope="col">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (request of requests(); track request.reference) {
+            <tr>
+              <td class="reference">{{ request.reference }}</td>
+              <td>
+                <span class="person">{{ request.clientName ?? 'Unknown' }}</span>
+                @if (request.clientEmail) {
+                  <br /><small class="text-body-secondary">{{ request.clientEmail }}</small>
+                }
+              </td>
+              <td class="amount fw-bold">{{ request.amount | number: '1.2-2' }} MAD</td>
+              <td>{{ request.durationMonths }}</td>
+              <td>{{ channelLabel[request.channel] }}</td>
+              <td>{{ request.createdAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+              <td>
+                <span class="badge status" [class]="statusClass[request.status]">{{ statusLabel[request.status] }}</span>
+                @if (request.reason) {
+                  <br /><small class="text-body-secondary">{{ request.reason }}</small>
+                }
+              </td>
+              <td>
+                @if (request.status === 'PENDING') {
+                  <button type="button" class="btn btn-sm btn-primary decide" (click)="open(request)"
+                    [attr.aria-label]="'Decide ' + request.reference">Decide</button>
+                } @else {
+                  <button type="button" class="btn btn-sm btn-outline-secondary replay" (click)="replay(request)"
+                    title="Send the decision event to Kafka again, with the same id"
+                    [attr.aria-label]="'Replay the decision event of ' + request.reference">Replay event</button>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>
+
+<dialog #decisionDialog class="modal-native decision-dialog" aria-labelledby="decision-title" (close)="selected.set(null)">
+  <div class="p-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h2 id="decision-title" class="h4 mb-0">Decide {{ selected()?.reference }}</h2>
+      <button type="button" class="btn-close" (click)="decisionDialog.close()" aria-label="Close"></button>
+    </div>
+    @if (selected(); as request) {
+      <p>
+        <span class="person">{{ request.clientName }}</span> asks for
+        <strong class="amount">{{ request.amount | number: '1.2-2' }} MAD</strong> over {{ request.durationMonths }} months.
+      </p>
+      <form novalidate (submit)="decide($event)">
+        <fieldset class="mb-3">
+          <legend class="form-label fs-6">Decision</legend>
+          <div class="form-check form-check-inline">
+            <input id="decision-accept" class="form-check-input" type="radio" name="decision" value="ACCEPTED"
+              [checked]="decision() === 'ACCEPTED'" (change)="decision.set('ACCEPTED')" />
+            <label class="form-check-label" for="decision-accept">Accept</label>
+          </div>
+          <div class="form-check form-check-inline">
+            <input id="decision-refuse" class="form-check-input" type="radio" name="decision" value="REFUSED"
+              [checked]="decision() === 'REFUSED'" (change)="decision.set('REFUSED')" />
+            <label class="form-check-label" for="decision-refuse">Refuse</label>
+          </div>
+        </fieldset>
+        <div class="mb-3">
+          <label class="form-label" for="decision-reason">Reason, shown to the client</label>
+          <textarea #reasonInput id="decision-reason" class="form-control" rows="3" maxlength="500" [value]="reason()"
+            (input)="reason.set(reasonInput.value)" (blur)="reasonTouched.set(true)"></textarea>
+          @if (reasonTouched() && !reason().trim()) {
+            <div class="invalid-feedback d-block">Give the reason of the decision.</div>
+          }
+        </div>
+        @if (decisionError()) {
+          <p class="alert alert-danger" role="alert">{{ decisionError() }}</p>
+        }
+        <button class="btn w-100 confirm-decision" type="submit" [class]="decision() === 'ACCEPTED' ? 'btn-success' : 'btn-danger'"
+          [disabled]="deciding()">
+          {{ deciding() ? 'Saving…' : decision() === 'ACCEPTED' ? 'Accept the request' : 'Refuse the request' }}
+        </button>
+      </form>
+    }
+  </div>
+</dialog>

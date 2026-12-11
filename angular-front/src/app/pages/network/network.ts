@@ -17,6 +17,8 @@ export class Network {
     { key: 'gateway', name: 'Gateway', port: 9999, path: '', icon: 'bi-signpost-split', role: 'Finds each service in Eureka and routes every request to it.' },
     { key: 'customer', name: 'Customer service', port: 8085, path: '/CUSTOMER-SERVICE', icon: 'bi-people', role: 'Stores customers. Offers REST and three MCP tools.' },
     { key: 'ebank', name: 'EBank service', port: 8057, path: '/EBANK-SERVICE', icon: 'bi-safe', role: 'Stores accounts. Checks owners with OpenFeign and a circuit breaker.' },
+    { key: 'credit', name: 'Credit service', port: 8061, path: '/CREDIT-SERVICE', icon: 'bi-cash-coin', role: 'Credit requests and decisions. Publishes every event to Kafka after saving it.' },
+    { key: 'notification', name: 'Notification service', port: 8062, path: '/NOTIFICATION-SERVICE', icon: 'bi-bell', role: 'Reads the decisions in Kafka and keeps one notification per event.' },
     { key: 'bot', name: 'EBank bot', port: 8058, path: '/EBANK-BOT', icon: 'bi-stars', role: 'Gemini agent with memory, calling both services through MCP.' },
   ];
   protected readonly health = signal<Partial<Record<string, Health>>>({});

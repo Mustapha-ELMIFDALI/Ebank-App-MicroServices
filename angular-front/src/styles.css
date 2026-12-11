@@ -54,6 +54,7 @@ main:focus { outline: none; }
 .banner-bot::after { background: linear-gradient(270deg, rgb(6 18 52 / .92) 0%, rgb(6 18 52 / .7) 38%, rgb(6 18 52 / 0) 62%); }
 .banner-bot .banner-text { margin-left: auto; }
 .banner-network > img { object-position: 50% 52%; }
+.banner-credits > img { object-position: 50% 30%; }
 
 .photo-card { overflow: hidden; }
 .photo-card img { width: 100%; height: 100%; object-fit: cover; }
@@ -94,6 +95,9 @@ main:focus { outline: none; }
 td.person { white-space: nowrap; }
 .sort { padding: 0; border: 0; background: none; color: inherit; font: inherit; white-space: nowrap; }
 .accounts-table td { white-space: nowrap; }
+.reference { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.unseen-count { font-size: .7em; vertical-align: text-top; }
+.notification.unseen { border-left: 4px solid var(--bs-primary); }
 
 /* Dialogs */
 dialog.modal-native {

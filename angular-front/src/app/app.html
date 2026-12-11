@@ -14,7 +14,7 @@
         </button>
         @if (auth.signedIn()) {
           <button type="button" class="btn btn-outline-secondary sign-out" (click)="auth.signOut()"
-            [title]="'Signed in as ' + auth.user()?.name" aria-label="Sign out">
+            [title]="'Signed in as ' + auth.user()?.name + (auth.isAdvisor() ? ' (advisor)' : '')" aria-label="Sign out">
             <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
             <span class="d-none d-xxl-inline ms-1">Sign out</span>
           </button>
@@ -27,10 +27,15 @@
       @if (auth.signedIn()) {
         <div class="collapse navbar-collapse" id="main-menu" [class.show]="menuOpen()">
           <ul class="navbar-nav me-auto mb-2 mb-xl-0">
-            @for (page of pages; track page.path) {
+            @for (page of pages(); track page.path) {
               <li class="nav-item">
                 <a class="nav-link" [routerLink]="page.path" routerLinkActive="active fw-semibold" ariaCurrentWhenActive="page"
-                  [routerLinkActiveOptions]="{ exact: page.path === '/' }" (click)="menuOpen.set(false)">{{ page.label }}</a>
+                  [routerLinkActiveOptions]="{ exact: page.path === '/' }" (click)="menuOpen.set(false)">
+                  {{ page.label }}
+                  @if (page.path === '/notifications' && notifications.unseen()) {
+                    <span class="badge rounded-pill text-bg-danger unseen-count">{{ notifications.unseen() }}<span class="visually-hidden"> unread</span></span>
+                  }
+                </a>
               </li>
             }
           </ul>
