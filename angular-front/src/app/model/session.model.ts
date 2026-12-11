@@ -1,11 +1,10 @@
+export type Role = 'CLIENT' | 'CONSEILLER';
+
 export interface User {
-  id: number;
+  // Keycloak subject: the identity every service checks
+  id: string;
+  username: string;
   name: string;
   email: string;
-}
-
-export interface Session {
-  token: string;
-  expiresAt: string;
-  user: User;
+  roles: Role[];
 }

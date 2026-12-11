@@ -16,9 +16,12 @@ spring:
             - text/event-stream
             - text/plain
 
-auth:
-  jwt:
-    secret: ${JWT_SECRET}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # access tokens are issued by Keycloak, realm ebank
+          issuer-uri: ${KEYCLOAK_ISSUER:http://localhost:8080/realms/ebank}
 
 gateway:
   allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200,http://127.0.0.1:4200}

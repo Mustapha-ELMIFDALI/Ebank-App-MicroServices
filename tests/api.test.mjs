@@ -1,15 +1,11 @@
 // End-to-end test of the services, MCP and the agent: node tests/api.test.mjs
-// It creates a user, a customer and an account: the last two disappear at the next restart.
-import { GATEWAY, PORTS } from './config.mjs';
+// It signs in as client1 and creates a customer and an account: both disappear at the next restart.
+import { GATEWAY, PORTS, USERS, tokenFor } from './config.mjs';
 const G = GATEWAY;
 const plainFetch = globalThis.fetch;
 let bearer;
 globalThis.fetch = (url, init = {}) => plainFetch(url, String(url).startsWith(G) && bearer ? { ...init, headers: { ...init.headers, authorization: bearer } } : init);
-{
-  const id = Math.random().toString(36).slice(2);
-  const r = await plainFetch(G + '/AUTH-SERVICE/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'E2E', email: id + '@example.com', password: crypto.randomUUID() }) });
-  bearer = 'Bearer ' + (await r.json()).token;
-}
+bearer = 'Bearer ' + (await tokenFor(USERS.client1));
 let pass = 0, fail = 0;
 const ok = (name, value, extra = '') => { value ? pass++ : fail++; console.log(`${value ? 'PASS' : 'FAIL'} ${name} ${extra}`); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -34,7 +30,7 @@ ok('negative balance 400', (await req(G + '/EBANK-SERVICE/accounts', { balance: 
 ok('bad type 400', (await req(G + '/EBANK-SERVICE/accounts', { balance: 1, type: 'X', customerId: 1 })).s === 400);
 ok('bad email 400', (await req(G + '/CUSTOMER-SERVICE/customers', { name: 'A', email: 'bad' })).s === 400);
 
-for (const p of [PORTS.customer, PORTS.ebank, PORTS.bot, PORTS.auth]) {
+for (const p of [PORTS.customer, PORTS.ebank, PORTS.bot, PORTS.credit, PORTS.notification]) {
   ok(`swagger ${p}`, (await req(`http://localhost:${p}/v3/api-docs`)).s === 200);
   ok(`swagger ui ${p}`, (await req(`http://localhost:${p}/swagger-ui/index.html`)).s === 200);
 }

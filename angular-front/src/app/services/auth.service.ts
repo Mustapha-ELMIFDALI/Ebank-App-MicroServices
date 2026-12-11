@@ -1,72 +1,94 @@
-import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, tap } from 'rxjs';
-import { GATEWAY_URL } from '../api.config';
-import { Session } from '../model/session.model';
+import Keycloak from 'keycloak-js';
+import { KEYCLOAK_CONFIG } from '../api.config';
+import { Role, User } from '../model/session.model';
+import { safeNext } from '../shared/safe-next';
 
-const STORAGE_KEY = 'ebank-session';
+const ROLES: Role[] = ['CLIENT', 'CONSEILLER'];
 
-function storedSession(): Session | null {
-  try {
-    const session = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as Session | null;
-    return session?.token && session.user && Date.parse(session.expiresAt) > Date.now() ? session : null;
-  } catch {
-    return null;
-  }
-}
-
+// OpenID Connect with Keycloak: authorization code flow with PKCE.
+// The tokens stay in memory; a reload asks Keycloak silently whether the session is still open.
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  private readonly http = inject(HttpClient);
-  private readonly url = `${inject(GATEWAY_URL)}/AUTH-SERVICE/auth`;
-  private readonly session = signal<Session | null>(storedSession());
+  private readonly keycloak = new Keycloak(inject(KEYCLOAK_CONFIG));
+  private readonly profile = signal<User | null>(null);
 
-  readonly user = computed(() => this.session()?.user ?? null);
-  readonly signedIn = computed(() => this.session() !== null);
+  readonly user = this.profile.asReadonly();
+  readonly signedIn = computed(() => this.profile() !== null);
+  readonly isClient = computed(() => this.hasRole('CLIENT'));
+  readonly isAdvisor = computed(() => this.hasRole('CONSEILLER'));
   readonly expired = signal(false);
+  readonly unavailable = signal(false);
 
-  constructor() {
-    // signing out in one tab signs out the others
-    addEventListener('storage', (event) => {
-      if (event.key === STORAGE_KEY || event.key === null) this.session.set(storedSession());
-    });
-  }
-
-  token(): string | undefined {
-    return this.session()?.token;
-  }
-
-  // false once the token has expired, even if nothing has called the gateway since
-  isValid(): boolean {
-    const session = this.session();
-    return session !== null && Date.parse(session.expiresAt) > Date.now();
-  }
-
-  login(email: string, password: string): Observable<Session> {
-    return this.http.post<Session>(`${this.url}/login`, { email, password }).pipe(tap((s) => this.keep(s)));
-  }
-
-  signUp(name: string, email: string, password: string): Observable<Session> {
-    return this.http.post<Session>(`${this.url}/signup`, { name, email, password }).pipe(tap((s) => this.keep(s)));
-  }
-
-  signOut(expired = false): void {
-    this.session.set(null);
-    this.expired.set(expired);
+  async init(): Promise<void> {
+    this.keycloak.onTokenExpired = () => void this.refresh();
+    this.keycloak.onAuthLogout = () => this.ended();
     try {
-      localStorage.removeItem(STORAGE_KEY);
+      const authenticated = await this.keycloak.init({
+        onLoad: 'check-sso',
+        pkceMethod: 'S256',
+        checkLoginIframe: false,
+        silentCheckSsoRedirectUri: `${location.origin}/silent-check-sso.html`,
+      });
+      if (authenticated) this.profile.set(this.read());
     } catch {
-      // storage can be blocked
+      // Keycloak is down: the sign in page says so instead of a blank screen
+      this.unavailable.set(true);
     }
   }
 
-  private keep(session: Session): void {
-    this.session.set(session);
-    this.expired.set(false);
+  hasRole(role: Role): boolean {
+    return this.profile()?.roles.includes(role) ?? false;
+  }
+
+  // A fresh access token, renewed when it has less than 30 seconds left
+  async token(): Promise<string | undefined> {
+    if (!this.keycloak.authenticated) return undefined;
+    return (await this.refresh()) ? this.keycloak.token : undefined;
+  }
+
+  login(next?: string): Promise<void> {
+    return this.keycloak.login({ redirectUri: location.origin + safeNext(next) });
+  }
+
+  register(next?: string): Promise<void> {
+    return this.keycloak.register({ redirectUri: location.origin + safeNext(next) });
+  }
+
+  // Closes the Keycloak session too, not only this tab
+  signOut(): Promise<void> {
+    this.profile.set(null);
+    return this.keycloak.logout({ redirectUri: `${location.origin}/login` });
+  }
+
+  // The gateway refused the token: forget it and ask for a new sign in
+  ended(): void {
+    if (!this.profile()) return;
+    this.keycloak.clearToken();
+    this.profile.set(null);
+    this.expired.set(true);
+  }
+
+  private async refresh(): Promise<boolean> {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+      await this.keycloak.updateToken(30);
+      return true;
     } catch {
-      // the session then lasts until the page is closed
+      this.ended();
+      return false;
     }
+  }
+
+  private read(): User {
+    const token = this.keycloak.tokenParsed ?? {};
+    const claim = (name: string) => (typeof token[name] === 'string' ? (token[name] as string) : '');
+    const granted = token.realm_access?.roles ?? [];
+    return {
+      id: token.sub ?? '',
+      username: claim('preferred_username'),
+      name: claim('name') || claim('preferred_username'),
+      email: claim('email'),
+      roles: ROLES.filter((role) => granted.includes(role)),
+    };
   }
 }

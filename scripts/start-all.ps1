@@ -1,6 +1,6 @@
-# Starts the six services in order, then the Angular app.
-#   powershell -ExecutionPolicy Bypass -File scripts\start-all.ps1 [-Build] [-NoFrontend]
-param([switch]$Build, [switch]$NoFrontend)
+# Starts Kafka and Keycloak (Docker), the seven services in order, then the Angular app.
+#   powershell -ExecutionPolicy Bypass -File scripts\start-all.ps1 [-Build] [-NoFrontend] [-NoInfra]
+param([switch]$Build, [switch]$NoFrontend, [switch]$NoInfra)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -8,12 +8,13 @@ $run = Join-Path $root '.run'
 New-Item -ItemType Directory -Force $run | Out-Null
 
 $services = @(
-    @{ Name = 'discovery-service'; Port = 8761 },
-    @{ Name = 'customer-service';  Port = 8085 },
-    @{ Name = 'ebank-service';     Port = 8057 },
-    @{ Name = 'auth-service';      Port = 8059 },
-    @{ Name = 'gateway-service';   Port = 9999 },
-    @{ Name = 'ebank-bot';         Port = 8058 }
+    @{ Name = 'discovery-service';    Port = 8761 },
+    @{ Name = 'customer-service';     Port = 8085 },
+    @{ Name = 'ebank-service';        Port = 8057 },
+    @{ Name = 'credit-service';       Port = 8061 },
+    @{ Name = 'notification-service'; Port = 8062 },
+    @{ Name = 'gateway-service';      Port = 9999 },
+    @{ Name = 'ebank-bot';            Port = 8058 }
 )
 
 $ports = @($services | ForEach-Object { $_.Port })
@@ -29,15 +30,11 @@ if (-not (Test-Path $envFile)) {
     throw 'Create .env from .env.example and set GEMINI_API_KEY first.'
 }
 
-# The key that signs the login tokens is generated once and stays in .env
-$lines = @([IO.File]::ReadAllLines($envFile))
-if (-not ($lines -match '^JWT_SECRET=.{32,}')) {
-    $bytes = New-Object byte[] 48
-    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-    $secret = [BitConverter]::ToString($bytes).Replace('-', '').ToLower()
-    $lines = @($lines | Where-Object { $_ -notmatch '^JWT_SECRET=' }) + "JWT_SECRET=$secret"
-    [IO.File]::WriteAllLines($envFile, $lines)
-    Write-Host 'Generated JWT_SECRET in .env'
+# Kafka and Keycloak run in Docker. --wait returns once both answer their health checks
+if (-not $NoInfra) {
+    Write-Host 'Starting Kafka and Keycloak...'
+    & docker compose -f (Join-Path $root 'docker-compose.yml') up -d --wait
+    if ($LASTEXITCODE -ne 0) { throw 'Kafka or Keycloak did not start. Is Docker Desktop running? Read: docker compose logs' }
 }
 
 function Wait-Url([string]$Url, [string]$Name, $Process) {
@@ -87,4 +84,4 @@ if (-not $NoFrontend) {
     Wait-Url 'http://localhost:4200' 'angular-front' $process
 }
 
-Write-Host 'Ready: gateway 9999, Eureka 8761, application http://localhost:4200. Give the gateway 15 seconds to discover every service.'
+Write-Host 'Ready: gateway 9999, Eureka 8761, Keycloak 8080, Kafka 9092, application http://localhost:4200. Give the gateway 15 seconds to discover every service.'

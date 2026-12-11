@@ -82,15 +82,13 @@ main:focus { outline: none; }
   }
 }
 
-/* Sign in and sign up */
+/* Sign in */
 .auth-card { max-width: 1040px; }
 .auth-photo { position: relative; min-height: 600px; }
 .auth-photo img { position: absolute; inset: 0; }
 .auth-photo-login img { object-position: 70% center; }
-.auth-photo-signup img { object-position: 35% center; }
 .auth-photo p { position: relative; max-width: 13ch; line-height: 1.15; }
 .auth-photo-login p { color: #fff; }
-.auth-photo-signup p { color: #0b1f4d; max-width: 18ch; }
 
 /* Tables */
 td.person { white-space: nowrap; }
@@ -124,8 +122,5 @@ dialog.modal-native::backdrop { background: rgb(0 0 0 / .5); }
   .banner-home { min-height: 420px; }
   .auth-photo { min-height: 190px; }
   .auth-photo-login img { object-position: 85% 22%; }
-  .auth-photo-signup img { object-position: 50% 40%; }
   .auth-photo p { font-size: 1.5rem; }
-  /* on a phone the text would cover the face */
-  .auth-photo-signup p { display: none; }
 }

@@ -1,35 +1,16 @@
 <app-gate screen="login">
   <h1 class="h2">Sign in</h1>
-  <p class="text-body-secondary">Manage customers, accounts and the bot.</p>
-  @if (auth.expired()) {
+  <p class="text-body-secondary">Accounts, credit requests and the bot, behind one Keycloak sign in.</p>
+  @if (auth.unavailable()) {
+    <p class="alert alert-danger" role="alert">Keycloak cannot be reached on port 8080. Run <code>docker compose up -d</code>, then reload this page.</p>
+  } @else if (auth.expired()) {
     <p class="alert alert-warning" role="status">Your session ended. Sign in again.</p>
   }
-  <form novalidate (submit)="save($event)">
-    <div class="mb-3">
-      <label class="form-label" for="login-email">Email</label>
-      <input id="login-email" class="form-control" type="email" autocomplete="username" [formField]="loginForm.email" />
-      @if (loginForm.email().touched() && loginForm.email().invalid()) {
-        <div class="invalid-feedback d-block">{{ loginForm.email().errors()[0].message }}</div>
-      }
-    </div>
-    <div class="mb-3">
-      <label class="form-label" for="login-password">Password</label>
-      <div class="input-group">
-        <input id="login-password" class="form-control" [type]="visible() ? 'text' : 'password'" autocomplete="current-password" [formField]="loginForm.password" />
-        <button class="btn btn-outline-secondary" type="button" (click)="visible.set(!visible())" [attr.aria-pressed]="visible()" aria-label="Show password">
-          <i class="bi" [class]="visible() ? 'bi-eye-slash' : 'bi-eye'" aria-hidden="true"></i>
-        </button>
-      </div>
-      @if (loginForm.password().touched() && loginForm.password().invalid()) {
-        <div class="invalid-feedback d-block">{{ loginForm.password().errors()[0].message }}</div>
-      }
-    </div>
-    @if (failure()) {
-      <p class="alert alert-danger" role="alert">{{ failure() }}</p>
-    }
-    <button class="btn btn-primary w-100" type="submit" [disabled]="loginForm().submitting()">
-      {{ loginForm().submitting() ? 'Signing in…' : 'Sign in' }}
-    </button>
-  </form>
-  <p class="mt-3 mb-0">New to E-Bank? <a class="link-body-emphasis fw-semibold" routerLink="/signup" queryParamsHandling="preserve">Create an account</a></p>
+  <button type="button" class="btn btn-primary btn-lg w-100 mb-3 sign-in" [disabled]="auth.unavailable()" (click)="auth.login(next())">
+    <i class="bi bi-shield-lock me-2" aria-hidden="true"></i>Sign in with Keycloak
+  </button>
+  <button type="button" class="btn btn-outline-primary w-100 sign-up" [disabled]="auth.unavailable()" (click)="auth.register(next())">
+    Create a client account
+  </button>
+  <p class="small text-body-secondary mt-4 mb-0">New accounts are clients. An administrator gives the advisor role in Keycloak.</p>
 </app-gate>

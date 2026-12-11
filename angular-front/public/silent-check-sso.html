@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Session check</title></head>
+<body>
+  <script>
+    // Keycloak answers the silent session check here, keycloak-js reads it from the parent page
+    parent.postMessage(location.href, location.origin);
+  </script>
+</body>
+</html>

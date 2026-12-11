@@ -1,6 +1,6 @@
 // Attack cases against the running application: node tests/security.test.mjs
-// Credentials are random. It creates users: use a disposable AUTH_DB_URL.
-import { GATEWAY, PORTS } from './config.mjs';
+// It signs in with the demo accounts of keycloak/ebank-realm.json.
+import { GATEWAY, KEYCLOAK, PORTS, USERS, tokenFor, subjectOf } from './config.mjs';
 import { randomBytes, createHmac } from 'node:crypto';
 import http from 'node:http';
 import os from 'node:os';
@@ -17,37 +17,29 @@ const call = async (p, { body, token, headers = {}, method } = {}) => {
   return { s: r.status, j, t, h: r.headers };
 };
 const raw = path => new Promise((res, rej) => http.get({ host: '127.0.0.1', port: PORTS.gateway, path, headers: { authorization: 'Bearer ' + token } }, r => { r.resume(); res(r.statusCode); }).on('error', rej));
-const password = () => randomBytes(15).toString('base64url');
-const email = () => `e2e-${randomBytes(5).toString('hex')}@example.com`;
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 
-const me = { name: 'E2E', email: email(), password: password() };
-const created = await call('/AUTH-SERVICE/auth/signup', { body: me });
-ok('signup 201', created.s === 201);
-const token = created.j.token;
-ok('no hash or password in response', !/passwordHash|\$2a\$/.test(created.t) && !created.t.includes(me.password));
-ok('duplicate 409', (await call('/AUTH-SERVICE/auth/signup', { body: me })).s === 409);
-ok('short password 400', (await call('/AUTH-SERVICE/auth/signup', { body: { ...me, email: email(), password: 'short' } })).s === 400);
-ok('72+ bytes 400', (await call('/AUTH-SERVICE/auth/signup', { body: { ...me, email: email(), password: 'é'.repeat(40) } })).s === 400);
-ok('login case-insensitive', (await call('/AUTH-SERVICE/auth/login', { body: { email: me.email.toUpperCase(), password: me.password } })).s === 200);
-const wrong = await call('/AUTH-SERVICE/auth/login', { body: { email: me.email, password: password() } });
-const unknown = await call('/AUTH-SERVICE/auth/login', { body: { email: email(), password: password() } });
-ok('same error for unknown and wrong', wrong.s === 401 && unknown.s === 401 && wrong.j.detail === unknown.j.detail, wrong.t);
-ok('me', (await call('/AUTH-SERVICE/auth/me', { token })).j.email === me.email);
+const token = await tokenFor(USERS.client1);
+const wrong = await fetch(`${KEYCLOAK}/protocol/openid-connect/token`, { method: 'POST',
+  body: new URLSearchParams({ grant_type: 'password', client_id: 'ebank-tests', username: USERS.client1.username, password: randomBytes(12).toString('hex') }) });
+ok('Keycloak refuses a wrong password', [400, 401].includes(wrong.status) && (await wrong.json()).error === 'invalid_grant', wrong.status);
+const browser = await fetch(`${KEYCLOAK}/protocol/openid-connect/token`, { method: 'POST',
+  body: new URLSearchParams({ grant_type: 'password', client_id: 'ebank-angular', ...USERS.client1 }) });
+ok('the browser client cannot take a password', browser.status >= 400, browser.status);
 
-const locked = email();
-for (let i = 0; i < 5; i++) await call('/AUTH-SERVICE/auth/login', { body: { email: locked, password: password() } });
-ok('lockout 429', (await call('/AUTH-SERVICE/auth/login', { body: { email: locked, password: password() } })).s === 429);
-
-const guarded = ['/CUSTOMER-SERVICE/customers', '/CUSTOMER-SERVICE/customers/1', '/EBANK-SERVICE/accounts', '/EBANK-BOT/chat?query=hi', '/EBANK-BOT/chatStream?query=hi', '/AUTH-SERVICE/auth/me'];
+const guarded = ['/CUSTOMER-SERVICE/customers', '/CUSTOMER-SERVICE/customers/1', '/EBANK-SERVICE/accounts', '/EBANK-BOT/chat?query=hi', '/EBANK-BOT/chatStream?query=hi',
+  '/CREDIT-SERVICE/credits', '/CREDIT-SERVICE/credits/mine', '/CREDIT-SERVICE/credits/stats', '/NOTIFICATION-SERVICE/notifications/mine'];
 for (const p of guarded) ok(`401 anonymous ${p}`, (await call(p)).s === 401);
 ok('401 anonymous POST', (await call('/EBANK-SERVICE/accounts', { body: { balance: 1, type: 'SAVING_ACCOUNT', customerId: 1 } })).s === 401);
 
 const [head, claims, sig] = token.split('.');
 const c = JSON.parse(Buffer.from(claims, 'base64url'));
-const signed = (payload, key = randomBytes(48)) => { const d = `${head}.${b64(payload)}`; return `${d}.${createHmac('sha256', key).update(d).digest('base64url')}`; };
-for (const [name, t] of [['garbage', 'abc.def.ghi'], ['alg none', `${b64({ alg: 'none' })}.${claims}.`], ['edited subject', `${head}.${b64({ ...c, sub: '999' })}.${sig}`], ['other key', signed(c)]])
-  ok(`401 forged token: ${name}`, (await call('/EBANK-SERVICE/accounts', { token: t })).s === 401);
+const hmac = (payload, key = randomBytes(48)) => { const d = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64(payload)}`; return `${d}.${createHmac('sha256', key).update(d).digest('base64url')}`; };
+const advisorClaims = { ...c, realm_access: { roles: ['CLIENT', 'CONSEILLER'] } };
+for (const [name, t] of [['garbage', 'abc.def.ghi'], ['alg none', `${b64({ alg: 'none' })}.${claims}.`], ['edited subject', `${head}.${b64({ ...c, sub: '999' })}.${sig}`],
+  ['role added', `${head}.${b64(advisorClaims)}.${sig}`], ['HMAC instead of RSA', hmac(advisorClaims)], ['expired', `${head}.${b64({ ...c, exp: 1 })}.${sig}`]])
+  for (const p of ['/EBANK-SERVICE/accounts', '/CREDIT-SERVICE/credits'])
+    ok(`401 forged token: ${name} ${p}`, (await call(p, { token: t })).s === 401);
 
 ok('allowed with token', (await call('/EBANK-SERVICE/accounts', { token })).s === 200);
 for (const p of ['/EBANK-SERVICE/h2-console', '/EBANK-SERVICE/h2-console/login.do', '/EBANK-SERVICE/mcp', '/CUSTOMER-SERVICE/mcp', '/EBANK-SERVICE/actuator/circuitbreakers', '/EBANK-SERVICE/v3/api-docs', '/ebank-service/h2-console', '/actuator/env']) {
@@ -74,11 +66,11 @@ if (lan) for (const port of Object.values(PORTS)) {
 }
 
 // conversation memory is separated by the verified user
-const other = (await call('/AUTH-SERVICE/auth/signup', { body: { name: 'Other', email: email(), password: password() } })).j.token;
+const other = await tokenFor(USERS.client2);
 const q = (text, t, extra = {}) => call('/EBANK-BOT/chat?' + new URLSearchParams({ query: text, conversationId: 'same-id' }), { token: t, headers: extra });
 await q('Je m’appelle Zakaria', token);
 await new Promise(r => setTimeout(r, 2500));
-ok('memory separated per user', !/Zakaria/.test((await q('Comment je m’appelle ?', other, { 'X-User-Id': String(created.j.user.id) })).t));
+ok('memory separated per user', !/Zakaria/.test((await q('Comment je m’appelle ?', other, { 'X-User-Id': subjectOf(token) })).t));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exitCode = fail ? 1 : 0;
