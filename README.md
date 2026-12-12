@@ -723,3 +723,25 @@ L'application Angular adopte une mise en page de tableau de bord bancaire, vert 
 Le style est dans [angular-front/src/styles.css](angular-front/src/styles.css), la mise en page dans
 [app.html](angular-front/src/app/app.html) et le tableau de bord dans [pages/home](angular-front/src/app/pages/home).
 Les captures de la partie 11.8 montrent encore l'ancienne interface.
+
+### 12.2 Visuels numériques
+
+Les photos des bannières et des cartes sont remplacées par des illustrations 3D sur fond transparent, dans la palette
+de l'application : vert, sauge, touches dorées et un rappel discret du zellige. Les anciennes photos restent dans
+`angular-front/public/images` (fichiers `.jpg`).
+
+| Visuel | Page |
+|---|---|
+| `login.png` | Connexion : arche marocaine qui s'ouvre sur un téléphone avec empreinte |
+| `current-account.png` | Bannière des comptes et carte « Current accounts » |
+| `savings-account.png` | Carte « Savings accounts » : pièces et jeune plante |
+| `security.png` | Carte sécurité : bouclier à empreinte et porte de coffre |
+| `home.png` | Carte « Your bank on your phone » |
+| `customers.png` | Bannière des clients |
+| `assistant.png` | Bannière de l'assistant |
+| `network.png` | Bannière des services |
+| `credits.png` | Bannière des demandes de crédit |
+
+Chaque image est recadrée autour de son sujet. Dans les bannières, le visuel se place à droite sur la carte, avec un
+halo menthe, et le titre reste lisible à gauche ; sur téléphone, le visuel passe au-dessus du texte. Les visuels ont été
+générés par intelligence artificielle.

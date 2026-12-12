@@ -385,67 +385,66 @@ a.avatar:hover { background: var(--eb-green); color: var(--eb-card); }
 .activity .who small { display: block; color: var(--eb-muted); font-size: .72rem; }
 .panel-foot { display: flex; justify-content: space-between; align-items: center; margin-top: .75rem; font-size: .85rem; }
 
-/* ---------- Photos, kept from the previous design ---------- */
+/* ---------- Illustrations: transparent 3D art on light surfaces ---------- */
 .banner {
   position: relative;
   isolation: isolate;
   display: flex;
   align-items: center;
-  min-height: 230px;
+  min-height: 260px;
   margin-bottom: 1.5rem;
   overflow: hidden;
   border-radius: 1.25rem;
-  background: #0e4436;
-  color: #fff;
+  background:
+    radial-gradient(ellipse 42% 90% at 80% 60%, var(--eb-mint) 0%, transparent 72%),
+    var(--eb-card);
+  color: var(--eb-ink);
 }
-.banner > img { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; }
-.banner::after {
-  content: "";
+.banner > img {
   position: absolute;
-  inset: 0;
   z-index: -1;
-  background: linear-gradient(90deg, rgb(8 40 31 / .93) 0%, rgb(8 40 31 / .78) 38%, rgb(8 40 31 / 0) 66%);
+  top: 50%;
+  right: 4%;
+  translate: 0 -50%;
+  width: auto;
+  height: calc(100% - 1.5rem);
+  max-width: 46%;
+  object-fit: contain;
+  object-position: right center;
 }
 .banner .container { padding: 1.75rem 2rem !important; }
-.banner-text { max-width: 31rem; }
-.banner-text p { color: #d4e6df; }
+.banner-text { max-width: min(30rem, 50%); }
+.banner-text h1 { color: var(--eb-ink); }
+.banner-text p { color: var(--eb-muted); }
 .banner + .container { padding-top: 0 !important; }
-.banner-home { min-height: 260px; }
-.banner-home > img { object-position: right 72%; }
-.banner-accounts > img { object-position: 50% 48%; }
-.banner-customers > img { object-position: right 22%; }
-.banner-bot > img { object-position: left 18%; }
-.banner-bot::after { background: linear-gradient(270deg, rgb(8 40 31 / .93) 0%, rgb(8 40 31 / .7) 38%, rgb(8 40 31 / 0) 62%); }
-.banner-bot .banner-text { margin-left: auto; }
-.banner-network > img { object-position: 50% 52%; }
-.banner-credits > img { object-position: 50% 30%; }
 
 .photo-card { overflow: hidden; border-radius: 1.1rem; }
-.photo-card img { width: 100%; height: 100%; object-fit: cover; }
-.photo-card .photo-top { aspect-ratio: 1000 / 573; }
-.photo-saving { object-position: 50% 30%; }
-.photo-side { min-height: 240px; position: relative; }
-.photo-side img { position: absolute; inset: 0; }
-.empty-photo { width: min(260px, 100%); border-radius: var(--bs-border-radius-lg); }
-
-@media (min-width: 1200px) {
-  .banner-accounts, .banner-customers, .banner-bot { min-height: 280px; background: var(--eb-card); color: var(--eb-ink); }
-  .banner-accounts .banner-text p, .banner-customers .banner-text p, .banner-bot .banner-text p { color: var(--eb-muted); }
-  .banner-accounts::after, .banner-customers::after, .banner-bot::after { display: none; }
-  .banner-accounts .banner-text, .banner-customers .banner-text, .banner-bot .banner-text { max-width: 22rem; }
-  .banner-accounts > img, .banner-customers > img { left: auto; mask-image: linear-gradient(90deg, transparent, #000 24%); }
-  .banner-accounts > img { width: min(58%, 700px); }
-  .banner-customers > img { width: min(66%, 900px); object-position: 50% 25%; }
-  .banner-bot > img { right: auto; width: min(58%, 740px); object-position: left 25%; mask-image: linear-gradient(90deg, #000 70%, transparent); }
+.photo-card .photo-top {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1000 / 573;
+  padding: 1rem;
+  background: radial-gradient(circle at 50% 60%, var(--eb-mint) 0%, transparent 70%), var(--bs-tertiary-bg);
 }
+.photo-card .photo-top img { width: 100%; height: 100%; object-fit: contain; }
+.empty-photo { width: min(260px, 100%); border-radius: var(--bs-border-radius-lg); }
 
 /* Sign in */
 .auth-card { max-width: 1040px; border-radius: 1.4rem; }
-.auth-photo { position: relative; min-height: 600px; }
-.auth-photo img { position: absolute; inset: 0; }
-.auth-photo-login img { object-position: 70% center; }
-.auth-photo p { position: relative; max-width: 13ch; line-height: 1.15; }
-.auth-photo-login p { color: #fff; }
+.auth-photo {
+  position: relative;
+  min-height: 600px;
+  background: radial-gradient(circle at 55% 68%, #22705a 0%, #0e4436 62%);
+}
+.auth-photo img {
+  position: absolute;
+  inset: auto 8% 9% 8%;
+  width: 84%;
+  height: 58%;
+  object-fit: contain;
+  object-position: center bottom;
+}
+.auth-photo p { position: relative; max-width: 13ch; line-height: 1.15; color: #fff; }
 .public-bar { display: flex; align-items: center; justify-content: space-between; padding: 1.1rem 2rem; }
 
 /* Dialogs */
@@ -496,11 +495,13 @@ dialog.modal-native::backdrop { background: rgb(6 20 16 / .55); }
 }
 
 @media (max-width: 767.98px) {
-  .banner { min-height: 300px; align-items: flex-end; }
-  .banner::after, .banner-bot::after { background: linear-gradient(0deg, rgb(8 40 31 / .94) 0%, rgb(8 40 31 / .82) 48%, rgb(8 40 31 / .05) 90%); }
+  /* the art moves above the text */
+  .banner { min-height: 330px; align-items: flex-end; background: radial-gradient(ellipse 70% 45% at 60% 28%, var(--eb-mint) 0%, transparent 72%), var(--eb-card); }
+  .banner > img { top: .75rem; right: 50%; translate: 50% 0; height: 52%; max-width: 86%; object-position: center top; }
   .banner .container { padding: 1.25rem !important; }
-  .auth-photo { min-height: 190px; }
-  .auth-photo-login img { object-position: 85% 22%; }
+  .banner-text { max-width: 100%; }
+  .auth-photo { min-height: 300px; }
+  .auth-photo img { height: 62%; bottom: 6%; }
   .auth-photo p { font-size: 1.5rem; }
   .topbar p { display: none; }
   .bell-panel { position: fixed; top: 4.5rem; right: 12px; }
