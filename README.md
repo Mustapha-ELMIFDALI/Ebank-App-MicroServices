@@ -21,6 +21,7 @@ La suite du projet ajoute les **demandes de crédit**, **Apache Kafka** et la co
 9. [Dépannage](#9-dépannage)
 10. [Limites connues](#10-limites-connues)
 11. [Demandes de crédit, Kafka et Keycloak](#11-demandes-de-crédit-kafka-et-keycloak-suite-du-projet)
+12. [Améliorations de l'interface](#12-améliorations-de-linterface)
 
 ## Fonctionnalités ajoutées au projet
 
@@ -701,3 +702,24 @@ node tests\credit.test.mjs
 |---|---|
 | ![Demandes du client](docs/screens/51-credit-client.jpg) | ![Tableau de bord conseiller](docs/screens/52-advisor-dashboard.jpg) |
 | Notifications ![Notifications](docs/screens/53-notifications.jpg) | Connexion ![Connexion Keycloak](docs/screens/50-keycloak-sign-in.jpg) |
+
+---
+
+## 12. Améliorations de l'interface
+
+### 12.1 Nouvelle interface : tableau de bord bancaire
+
+L'application Angular adopte une mise en page de tableau de bord bancaire, vert profond et blanc.
+
+| Élément | Détails |
+|---|---|
+| Barre latérale | Menu principal (tableau de bord, comptes, clients, crédit, notifications ou espace conseiller selon le rôle) et menu « Others » (assistant, services, déconnexion). Sur téléphone, elle devient un menu qui glisse depuis la gauche. |
+| En-tête | Message de bienvenue avec le prénom lu dans le token Keycloak, recherche des comptes, mode clair ou sombre, avatar. |
+| Cloche de notifications | Pastille rouge s'il y a des décisions non lues. Elle ouvre un panneau avec les six dernières décisions de crédit, chacune ouvre la page Crédit et passe en lu. Fermeture par Échap ou clic à l'extérieur. Réservée au rôle client. |
+| Tableau de bord | Solde total, carte bancaire verte (le plus gros compte, numéro masqué), totaux des comptes courants et épargne, nombre de clients, anneau de répartition du solde, comptes récents, actions rapides et graphique « Balance by customer ». Toutes les valeurs viennent d'ebank-service et de customer-service. |
+| Thème | Couleurs définies par variables CSS sur celles de Bootstrap : vert `#0E4436`, sauge `#A8C6BE`, menthe `#E4EFEB`, fond `#EEF1F0`. Police Manrope avec chiffres tabulaires. Mode sombre complet. |
+| Accessibilité | Lien d'évitement, focus visible, libellés ARIA sur les boutons d'icône et les graphiques, animation de la barre latérale coupée si le système demande moins d'animations. |
+
+Le style est dans [angular-front/src/styles.css](angular-front/src/styles.css), la mise en page dans
+[app.html](angular-front/src/app/app.html) et le tableau de bord dans [pages/home](angular-front/src/app/pages/home).
+Les captures de la partie 11.8 montrent encore l'ancienne interface.

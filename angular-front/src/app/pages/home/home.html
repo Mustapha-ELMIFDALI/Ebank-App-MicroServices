@@ -1,65 +1,201 @@
-<section class="banner banner-home">
-  <img src="images/home.jpg" alt="" fetchpriority="high" />
-  <div class="container py-5">
-    <div class="banner-text">
-      <h1 class="display-4 fw-bold">Your bank, in one place</h1>
-      <p class="lead">
-        @if (loaded()) {
-          {{ bank.accounts().items.length }} accounts holding
-          <strong class="amount text-white">{{ totals().total | number: '1.2-2' }} MAD</strong>.
-        } @else {
-          Customers, accounts and an assistant that knows them.
-        }
-      </p>
-      <a class="btn btn-primary btn-lg me-2 mb-2" routerLink="/accounts">View accounts</a>
-      <a class="btn btn-outline-light btn-lg mb-2" routerLink="/bot">Ask the bot</a>
-    </div>
-  </div>
-</section>
+@if (bank.accounts().status === Status.ERROR) {
+  <app-notice heading="Accounts are unavailable. " [message]="bank.accounts().errorMessage" (retry)="bank.refresh()" />
+}
 
-<div class="container py-5">
-  @if (bank.accounts().status === Status.ERROR) {
-    <app-notice heading="Accounts are unavailable. " [message]="bank.accounts().errorMessage" (retry)="bank.refresh()" />
-  }
-
-  <div class="row g-4">
-    <div class="col-md-6">
-      <article class="card photo-card h-100 shadow-sm">
-        <div class="photo-top"><img src="images/current-account.jpg" alt="A customer pays with a blue bank card in a pottery shop" /></div>
-        <div class="card-body">
-          <h2 class="h4 card-title">Current accounts</h2>
-          <p class="text-body-secondary">For payments and everyday life.</p>
-          <p class="fs-3 fw-bold text-success-emphasis amount">{{ totals().current | number: '1.2-2' }} MAD</p>
-          <a class="btn btn-outline-primary" routerLink="/accounts" [queryParams]="{ type: 'CURRENT_ACCOUNT' }">See current accounts</a>
+<div class="dash">
+  <div class="dash-main">
+    <section class="overview" aria-labelledby="overview-title">
+      <div class="d-grid gap-3">
+        <div class="overview-intro">
+          <h2 id="overview-title">Card overview</h2>
+          <p>Balances of every account, read live from the bank services.</p>
         </div>
-      </article>
-    </div>
-    <div class="col-md-6">
-      <article class="card photo-card h-100 shadow-sm">
-        <div class="photo-top"><img class="photo-saving" src="images/savings-account.jpg" alt="A grandfather and his granddaughter plant a tree" /></div>
-        <div class="card-body">
-          <h2 class="h4 card-title">Savings accounts</h2>
-          <p class="text-body-secondary">Planted today, for those who come next.</p>
-          <p class="fs-3 fw-bold text-success-emphasis amount">{{ totals().saving | number: '1.2-2' }} MAD</p>
-          <a class="btn btn-outline-primary" routerLink="/accounts" [queryParams]="{ type: 'SAVING_ACCOUNT' }">See savings accounts</a>
+        <div class="stat">
+          <div class="stat-label">
+            <span>Total balance <small>{{ bank.accounts().items.length }} accounts</small></span>
+            <i class="bi bi-wallet2 text-primary" aria-hidden="true"></i>
+          </div>
+          <p class="stat-value total-balance">{{ loaded() ? (totals().total | number: '1.2-2') : '—' }}<span class="unit">MAD</span></p>
+          <div class="stat-foot"><span class="chip">{{ savingShare() }}%</span> kept in savings</div>
         </div>
-      </article>
-    </div>
-  </div>
+      </div>
 
-  <section class="card photo-card shadow-sm mt-4" aria-labelledby="security-title">
-    <div class="row g-0">
-      <div class="col-md-4 photo-side"><img src="images/security.jpg" alt="An engraved brass vault dial" loading="lazy" /></div>
-      <div class="col-md-8">
-        <div class="card-body p-4 p-lg-5">
-          <h2 id="security-title" class="h3">Kept behind a locked door</h2>
-          <ul class="list-unstyled mb-0 mt-3">
-            <li class="mb-2"><i class="bi bi-shield-lock me-2" aria-hidden="true"></i>Every request is checked by the gateway before it reaches a service.</li>
-            <li class="mb-2"><i class="bi bi-key me-2" aria-hidden="true"></i>Passwords are hashed, never stored as text.</li>
-            <li><i class="bi bi-heart-pulse me-2" aria-hidden="true"></i>Balances stay readable when the customer service is down.</li>
-          </ul>
+      <div class="bank-card" role="img"
+        [attr.aria-label]="featured() ? 'Largest account, ' + label(featured()!.type) + ', ' + bank.ownerOf(featured()!.customerId) : 'No account yet'">
+        <div class="top">
+          <span class="name-mark">E-Bank</span>
+          <span>{{ featured() ? (featured()!.createdAt | date: 'MM/yy') : '--/--' }}</span>
+        </div>
+        <div>
+          <div class="number">{{ cardNumber() }}</div>
+          <div class="small mt-1">{{ featured() ? label(featured()!.type) + ' · ' + (featured()!.balance | number: '1.2-2') + ' MAD' : 'No account yet' }}</div>
+        </div>
+        <div class="bottom">
+          <span class="person">{{ featured() ? bank.ownerOf(featured()!.customerId) : '' }}</span>
+          <span class="circles" aria-hidden="true"><span></span><span></span></span>
+        </div>
+      </div>
+    </section>
+
+    <div class="row g-3">
+      <div class="col-sm-6">
+        <div class="stat h-100">
+          <div class="stat-label">
+            <span>Customers <small>Registered in customer-service</small></span>
+            <i class="bi bi-people text-primary" aria-hidden="true"></i>
+          </div>
+          <p class="stat-value">{{ bank.customers().items.length }}</p>
+          <div class="stat-foot"><a routerLink="/customers">See every customer</a></div>
+        </div>
+      </div>
+      <div class="col-sm-6">
+        <div class="stat h-100 d-flex gap-3 align-items-center">
+          <div class="flex-grow-1 min-w-0">
+            <div class="stat-label mb-2"><span>Who holds the balance</span></div>
+            <ul class="legend">
+              @for (row of byCustomer().slice(0, 3); track row.id) {
+                <li><i></i><span class="person text-truncate">{{ row.name }}</span><span class="share">{{ row.share }}%</span></li>
+              }
+            </ul>
+          </div>
+          <div class="ring" [style.--value]="byCustomer()[0]?.share ?? 0" role="img"
+            [attr.aria-label]="(byCustomer()[0]?.share ?? 0) + '% of the balance held by the first customer'">
+            <span>{{ byCustomer()[0]?.share ?? 0 }}%</span>
+          </div>
         </div>
       </div>
     </div>
-  </section>
+
+    <section class="panel" aria-labelledby="recent-title">
+      <div class="panel-head">
+        <h2 id="recent-title">Recent accounts</h2>
+        <a class="btn btn-sm btn-outline-secondary" routerLink="/accounts">All accounts</a>
+      </div>
+      @if (!loaded()) {
+        <p role="status" class="text-body-secondary mb-0">Loading accounts…</p>
+      } @else {
+        <div class="table-responsive p-0" role="region" aria-label="Recent accounts" tabindex="0">
+          <table class="table align-middle activity">
+            <thead class="table-dark">
+              <tr><th scope="col">Opened</th><th scope="col">Owner</th><th scope="col">Type</th><th scope="col">Account</th><th scope="col" class="text-end">Balance</th></tr>
+            </thead>
+            <tbody>
+              @for (account of recent(); track account.id) {
+                <tr>
+                  <td class="text-nowrap">{{ account.createdAt | date: 'MMM d, y' }}<br /><small class="text-body-secondary">{{ account.createdAt | date: 'HH:mm' }}</small></td>
+                  <td>
+                    <span class="who">
+                      <span class="avatar avatar-sm" aria-hidden="true">{{ initialsOf(bank.ownerOf(account.customerId)) }}</span>
+                      <span><small>Customer {{ account.customerId }}</small><span class="person">{{ bank.ownerOf(account.customerId) }}</span></span>
+                    </span>
+                  </td>
+                  <td>{{ label(account.type) }}</td>
+                  <td class="text-nowrap">(••••{{ account.id.slice(-4) }})</td>
+                  <td class="text-end fw-semibold amount">{{ account.balance | number: '1.2-2' }} MAD</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <div class="panel-foot">
+          <a routerLink="/accounts"><i class="bi bi-plus-circle me-1" aria-hidden="true"></i>Open an account</a>
+          <a routerLink="/accounts">View every account <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
+        </div>
+      }
+    </section>
+  </div>
+
+  <aside class="dash-side" aria-label="Shortcuts and charts">
+    <div class="stat">
+      <div class="stat-label"><span>Current accounts <small>{{ counts().current }} accounts</small></span><span class="chip">{{ 100 - savingShare() }}%</span></div>
+      <p class="stat-value">{{ totals().current | number: '1.2-2' }}<span class="unit">MAD</span></p>
+      <div class="stat-foot"><i class="bi bi-arrow-up-right text-success" aria-hidden="true"></i><a routerLink="/accounts" [queryParams]="{ type: 'CURRENT_ACCOUNT' }">See current accounts</a></div>
+    </div>
+    <div class="stat">
+      <div class="stat-label"><span>Savings <small>{{ counts().saving }} accounts</small></span><span class="chip">{{ savingShare() }}%</span></div>
+      <p class="stat-value">{{ totals().saving | number: '1.2-2' }}<span class="unit">MAD</span></p>
+      <div class="stat-foot"><i class="bi bi-arrow-down-left text-success" aria-hidden="true"></i><a routerLink="/accounts" [queryParams]="{ type: 'SAVING_ACCOUNT' }">See savings accounts</a></div>
+    </div>
+
+    <section class="panel" aria-labelledby="quick-title">
+      <div class="panel-head"><h2 id="quick-title">Quick actions</h2></div>
+      <nav class="quick" aria-label="Quick actions">
+        <a routerLink="/accounts"><span class="icon"><i class="bi bi-plus-lg" aria-hidden="true"></i></span>New account</a>
+        @if (auth.isAdvisor()) {
+          <a routerLink="/advisor"><span class="icon"><i class="bi bi-clipboard-check" aria-hidden="true"></i></span>Requests</a>
+        } @else {
+          <a routerLink="/credits"><span class="icon"><i class="bi bi-cash-coin" aria-hidden="true"></i></span>Credit</a>
+        }
+        <a routerLink="/bot"><span class="icon"><i class="bi bi-stars" aria-hidden="true"></i></span>Assistant</a>
+        <a routerLink="/customers"><span class="icon"><i class="bi bi-people" aria-hidden="true"></i></span>Customers</a>
+      </nav>
+      @if (bank.customers().items.length) {
+        <h3 class="h6 mt-4 mb-2">Customers</h3>
+        <div class="people">
+          @for (person of bank.customers().items.slice(0, 8); track person.id) {
+            <a class="avatar" [routerLink]="'/accounts'" [queryParams]="{ customer: person.id }" [title]="person.name"
+              [attr.aria-label]="'Accounts of ' + person.name">{{ initialsOf(person.name) }}</a>
+          }
+        </div>
+      }
+    </section>
+
+    <section class="panel" aria-labelledby="chart-title">
+      <div class="panel-head"><h2 id="chart-title">Balance by customer</h2><span class="chip">MAD</span></div>
+      @if (bars().length) {
+        <div class="bars" role="img" [attr.aria-label]="'Largest balance: ' + bars()[0].name + ', ' + (bars()[0].balance | number: '1.0-0') + ' MAD'">
+          @for (bar of bars(); track bar.id) {
+            <div class="bar" [class.top]="bar.top">
+              <div class="fill" [style.height.%]="bar.height">
+                @if (bar.top) { <span class="tip">{{ bar.balance | number: '1.0-0' }}</span> }
+              </div>
+              <small class="person" [title]="bar.name">{{ bar.name.split(' ')[0] }}</small>
+            </div>
+          }
+        </div>
+      } @else {
+        <p class="text-body-secondary mb-0">No account yet.</p>
+      }
+    </section>
+  </aside>
+</div>
+
+<div class="row g-4 mt-1">
+  <div class="col-md-6 col-xl-3">
+    <article class="card photo-card h-100">
+      <div class="photo-top"><img src="images/current-account.jpg" alt="A customer pays with a blue bank card in a pottery shop" loading="lazy" /></div>
+      <div class="card-body">
+        <h2 class="h5 card-title">Current accounts</h2>
+        <p class="text-body-secondary mb-0">For payments and everyday life.</p>
+      </div>
+    </article>
+  </div>
+  <div class="col-md-6 col-xl-3">
+    <article class="card photo-card h-100">
+      <div class="photo-top"><img class="photo-saving" src="images/savings-account.jpg" alt="A grandfather and his granddaughter plant a tree" loading="lazy" /></div>
+      <div class="card-body">
+        <h2 class="h5 card-title">Savings accounts</h2>
+        <p class="text-body-secondary mb-0">Planted today, for those who come next.</p>
+      </div>
+    </article>
+  </div>
+  <div class="col-md-6 col-xl-3">
+    <article class="card photo-card h-100">
+      <div class="photo-top"><img src="images/security.jpg" alt="An engraved brass vault dial" loading="lazy" /></div>
+      <div class="card-body">
+        <h2 class="h5 card-title">Kept behind a locked door</h2>
+        <p class="text-body-secondary mb-0">Keycloak checks who you are, every service checks what you may do.</p>
+      </div>
+    </article>
+  </div>
+  <div class="col-md-6 col-xl-3">
+    <article class="card photo-card h-100">
+      <div class="photo-top"><img src="images/home.jpg" alt="Office towers and palm trees at night" loading="lazy" /></div>
+      <div class="card-body">
+        <h2 class="h5 card-title">Ask the assistant</h2>
+        <p class="text-body-secondary mb-2">It knows every customer and account.</p>
+        <a class="btn btn-sm btn-outline-primary" routerLink="/bot">Open the assistant</a>
+      </div>
+    </article>
+  </div>
 </div>

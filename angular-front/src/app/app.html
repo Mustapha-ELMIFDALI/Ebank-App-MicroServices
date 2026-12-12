@@ -3,52 +3,130 @@
   <div class="request-progress bg-primary" aria-hidden="true"></div>
 }
 
-<header>
-  <nav class="navbar navbar-expand-xl bg-body-tertiary border-bottom" aria-label="Main">
-    <div class="container-fluid">
-      <a class="navbar-brand" routerLink="/" (click)="menuOpen.set(false)">E-Bank · ElMifdali</a>
-      <div class="d-flex gap-2 order-xl-last ms-xl-2">
-        <button type="button" class="btn btn-outline-secondary theme-switch" (click)="theme.toggle()"
-          [attr.aria-label]="theme.theme() === 'dark' ? 'Use light mode' : 'Use dark mode'">
-          <i class="bi" [class]="theme.theme() === 'dark' ? 'bi-sun-fill' : 'bi-moon-stars-fill'" aria-hidden="true"></i>
-        </button>
-        @if (auth.signedIn()) {
-          <button type="button" class="btn btn-outline-secondary sign-out" (click)="auth.signOut()"
-            [title]="'Signed in as ' + auth.user()?.name + (auth.isAdvisor() ? ' (advisor)' : '')" aria-label="Sign out">
-            <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
-            <span class="d-none d-xxl-inline ms-1">Sign out</span>
-          </button>
-          <button class="navbar-toggler" type="button" (click)="menuOpen.set(!menuOpen())"
-            aria-controls="main-menu" [attr.aria-expanded]="menuOpen()" aria-label="Toggle navigation">
-            <span class="navbar-toggler-icon"></span>
-          </button>
-        }
+<div class="shell" [class.signed-in]="auth.signedIn()" [class.public]="!auth.signedIn()">
+  @if (auth.signedIn()) {
+    @if (menuOpen()) {
+      <div class="scrim" (click)="menuOpen.set(false)" aria-hidden="true"></div>
+    }
+    <aside class="sidebar" [class.open]="menuOpen()" id="main-menu" aria-label="Main">
+      <a class="brand" routerLink="/">
+        <span class="brand-mark" aria-hidden="true"><i class="bi bi-bank2"></i></span>
+        <span>E-Bank <small>ElMifdali</small></span>
+      </a>
+      <nav aria-labelledby="menu-main">
+        <h2 id="menu-main" class="menu-title">Main menu</h2>
+        <ul class="menu">
+          @for (page of mainMenu(); track page.path) {
+            <li>
+              <a [routerLink]="page.path" routerLinkActive="active" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ exact: page.path === '/' }">
+                <i class="bi" [class]="page.icon" aria-hidden="true"></i>{{ page.label }}
+                @if (page.path === '/notifications' && notifications.unseen()) {
+                  <span class="count">{{ notifications.unseen() }}<span class="visually-hidden"> unread</span></span>
+                }
+              </a>
+            </li>
+          }
+        </ul>
+      </nav>
+      <nav aria-labelledby="menu-others">
+        <h2 id="menu-others" class="menu-title">Others</h2>
+        <ul class="menu">
+          @for (page of others; track page.path) {
+            <li>
+              <a [routerLink]="page.path" routerLinkActive="active" ariaCurrentWhenActive="page"><i class="bi" [class]="page.icon" aria-hidden="true"></i>{{ page.label }}</a>
+            </li>
+          }
+          <li>
+            <button type="button" class="sign-out" (click)="auth.signOut()"><i class="bi bi-box-arrow-left" aria-hidden="true"></i>Sign out</button>
+          </li>
+        </ul>
+      </nav>
+      <div class="sidebar-foot">
+        <strong class="person">{{ auth.user()?.name }}</strong>
+        <span class="text-body-secondary">{{ auth.isAdvisor() ? 'Advisor' : 'Client' }} · {{ auth.user()?.email }}</span>
       </div>
-      @if (auth.signedIn()) {
-        <div class="collapse navbar-collapse" id="main-menu" [class.show]="menuOpen()">
-          <ul class="navbar-nav me-auto mb-2 mb-xl-0">
-            @for (page of pages(); track page.path) {
-              <li class="nav-item">
-                <a class="nav-link" [routerLink]="page.path" routerLinkActive="active fw-semibold" ariaCurrentWhenActive="page"
-                  [routerLinkActiveOptions]="{ exact: page.path === '/' }" (click)="menuOpen.set(false)">
-                  {{ page.label }}
-                  @if (page.path === '/notifications' && notifications.unseen()) {
-                    <span class="badge rounded-pill text-bg-danger unseen-count">{{ notifications.unseen() }}<span class="visually-hidden"> unread</span></span>
-                  }
-                </a>
-              </li>
-            }
-          </ul>
-          <form class="d-flex" role="search" (submit)="search(searchInput.value, $event)">
-            <input #searchInput class="form-control me-2" type="search" placeholder="Search accounts" aria-label="Search accounts" />
-            <button class="btn btn-outline-success" type="submit">Search</button>
-          </form>
-        </div>
-      }
-    </div>
-  </nav>
-</header>
+    </aside>
+  }
 
-<main #main id="main" tabindex="-1">
-  <router-outlet />
-</main>
+  <div class="workspace">
+    @if (auth.signedIn()) {
+      <header class="topbar">
+        <button type="button" class="round-btn menu-toggle" (click)="menuOpen.set(!menuOpen())"
+          aria-controls="main-menu" [attr.aria-expanded]="menuOpen()" aria-label="Open the menu">
+          <i class="bi bi-list" aria-hidden="true"></i>
+        </button>
+        <div>
+          <h1>Welcome, {{ firstName() }}!</h1>
+          <p>Your accounts, credit requests and decisions in one place.</p>
+        </div>
+        <div class="topbar-actions">
+          <form class="search-box" role="search" (submit)="search(searchInput.value, $event)">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input #searchInput class="form-control" type="search" placeholder="Search accounts" aria-label="Search accounts" />
+          </form>
+          <button type="button" class="round-btn theme-switch" (click)="theme.toggle()"
+            [attr.aria-label]="theme.theme() === 'dark' ? 'Use light mode' : 'Use dark mode'">
+            <i class="bi" [class]="theme.theme() === 'dark' ? 'bi-sun' : 'bi-moon-stars'" aria-hidden="true"></i>
+          </button>
+          @if (auth.isClient()) {
+            <div class="bell-wrap" #bell>
+              <button type="button" class="round-btn bell" (click)="toggleBell()" aria-haspopup="true"
+                [attr.aria-expanded]="bellOpen()" aria-controls="bell-panel"
+                [attr.aria-label]="notifications.unseen() ? 'Notifications, ' + notifications.unseen() + ' unread' : 'Notifications'">
+                <i class="bi bi-bell" aria-hidden="true"></i>
+                @if (notifications.unseen()) {
+                  <span class="dot" aria-hidden="true"></span>
+                }
+              </button>
+              @if (bellOpen()) {
+                <section class="bell-panel" id="bell-panel" aria-labelledby="bell-title">
+                  <header>
+                    <h2 id="bell-title">Notifications</h2>
+                    <button type="button" class="btn-close" (click)="bellOpen.set(false)" aria-label="Close notifications"></button>
+                  </header>
+                  @if (latest().length) {
+                    <ul class="bell-list">
+                      @for (item of latest(); track item.id) {
+                        <li>
+                          <button type="button" class="bell-item" (click)="openNotification(item)">
+                            <span class="trend" [class]="item.status === 'ACCEPTED' ? 'trend-up' : item.status === 'REFUSED' ? 'trend-down' : 'trend-wait'" aria-hidden="true">
+                              <i class="bi" [class]="item.status === 'ACCEPTED' ? 'bi-check2' : item.status === 'REFUSED' ? 'bi-x' : 'bi-hourglass'"></i>
+                            </span>
+                            <span class="flex-grow-1">
+                              <span class="msg">Your credit request <strong>{{ item.reference }}</strong> was <strong>{{ item.status === 'ACCEPTED' ? 'accepted' : 'refused' }}</strong>.
+                                @if (item.reason) { Reason: {{ item.reason }} }
+                              </span>
+                              <small>{{ item.createdAt | date: 'dd/MM/yyyy HH:mm' }}</small>
+                            </span>
+                            @if (!item.seen) {
+                              <span class="unseen-dot" aria-label="Unread"></span>
+                            }
+                          </button>
+                        </li>
+                      }
+                    </ul>
+                  } @else {
+                    <p class="text-body-secondary small mb-2">No decision yet. You are told here when an advisor answers.</p>
+                  }
+                  <p class="text-center mb-0 mt-2"><a class="fw-semibold small" routerLink="/notifications">See all notifications</a></p>
+                </section>
+              }
+            </div>
+          }
+          <span class="avatar" [title]="auth.user()?.name" aria-hidden="true">{{ initials() }}</span>
+        </div>
+      </header>
+    } @else {
+      <header class="public-bar">
+        <span class="brand"><span class="brand-mark" aria-hidden="true"><i class="bi bi-bank2"></i></span><span>E-Bank <small>ElMifdali</small></span></span>
+        <button type="button" class="round-btn theme-switch" (click)="theme.toggle()"
+          [attr.aria-label]="theme.theme() === 'dark' ? 'Use light mode' : 'Use dark mode'">
+          <i class="bi" [class]="theme.theme() === 'dark' ? 'bi-sun' : 'bi-moon-stars'" aria-hidden="true"></i>
+        </button>
+      </header>
+    }
+    <main #main id="main" class="content" tabindex="-1">
+      <router-outlet />
+    </main>
+  </div>
+</div>
