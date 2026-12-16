@@ -84,5 +84,21 @@ ok('the link is known to the bot', (await mcp.call('getTelegramLink', { telegram
 ok('the client sees the link in Angular', (await call('/CREDIT-SERVICE/telegram/link', client)).j.linked === true);
 ok('a client only sees their own link', (await call('/CREDIT-SERVICE/telegram/link', other)).s === 200);
 
+// a credit request from Telegram, after the client's "oui"
+const before = (await call('/CREDIT-SERVICE/credits/stats', advisor)).j;
+const unlinked = await mcp.call('submitCreditRequest', { telegramUserId: '1' + telegramId, amount: 50000, durationMonths: 24 });
+ok('an unlinked Telegram account cannot submit', unlinked.error && /not linked/.test(unlinked.text), unlinked.text);
+ok('the web form rules apply', (await mcp.call('submitCreditRequest', { telegramUserId: telegramId, amount: 10, durationMonths: 24 })).error);
+const sent = await mcp.call('submitCreditRequest', { telegramUserId: telegramId, amount: 42000, durationMonths: 18 });
+ok('submitCreditRequest returns a reference', !sent.error && /^CR-\d{8}-[A-Z2-9]{6}$/.test(sent.data.reference), sent.text);
+const mine = (await call('/CREDIT-SERVICE/credits/mine', client)).j;
+const fromTelegram = mine.find(r => r.reference === sent.data.reference);
+ok('the request is in the client space, Telegram channel', fromTelegram?.channel === 'TELEGRAM' && fromTelegram.status === 'PENDING');
+ok('attached to the linked client', fromTelegram?.clientName === 'Youssef Bennani');
+ok('not in another client space', !(await call('/CREDIT-SERVICE/credits/mine', other)).j.some(r => r.reference === sent.data.reference));
+const after = (await call('/CREDIT-SERVICE/credits/stats', advisor)).j;
+ok('the advisor dashboard counts it', after.pending === before.pending + 1, `${before.pending} -> ${after.pending}`);
+ok('the advisor sees the Telegram request', (await call('/CREDIT-SERVICE/credits?status=PENDING', advisor)).j.some(r => r.reference === sent.data.reference && r.channel === 'TELEGRAM'));
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exitCode = fail ? 1 : 0;

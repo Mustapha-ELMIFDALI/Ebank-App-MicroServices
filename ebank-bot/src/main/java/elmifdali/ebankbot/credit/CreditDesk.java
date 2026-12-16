@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -42,6 +43,13 @@ public class CreditDesk {
     public Optional<String> linkedClient(String telegramUserId) {
         Map<String, Object> answer = call("getTelegramLink", Map.of("telegramUserId", telegramUserId));
         return Boolean.TRUE.equals(answer.get("linked")) ? Optional.of(String.valueOf(answer.get("clientName"))) : Optional.empty();
+    }
+
+    // Called only after the client answered "oui" to the summary
+    public String submitCreditRequest(String telegramUserId, BigDecimal amount, int durationMonths) {
+        Map<String, Object> answer = call("submitCreditRequest",
+                Map.of("telegramUserId", telegramUserId, "amount", amount, "durationMonths", durationMonths));
+        return String.valueOf(answer.get("reference"));
     }
 
     Map<String, Object> call(String tool, Map<String, Object> arguments) {

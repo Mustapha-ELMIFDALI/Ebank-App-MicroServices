@@ -5,6 +5,8 @@ import elmifdali.ebankbot.credit.CreditDesk;
 import elmifdali.ebankbot.credit.CreditDeskException;
 import org.springframework.ai.chat.prompt.Prompt;
 
+import java.math.BigDecimal;
+import java.time.Clock;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
@@ -19,11 +21,17 @@ class TelegramDialog {
     private final Set<String> allowedUsers;
     private final EBankAgent agent;
     private final CreditDesk credit;
+    private final CreditConversation conversation;
 
     TelegramDialog(Set<String> allowedUsers, EBankAgent agent, CreditDesk credit) {
+        this(allowedUsers, agent, credit, Clock.systemUTC());
+    }
+
+    TelegramDialog(Set<String> allowedUsers, EBankAgent agent, CreditDesk credit, Clock clock) {
         this.allowedUsers = allowedUsers;
         this.agent = agent;
         this.credit = credit;
+        this.conversation = new CreditConversation(clock);
     }
 
     String answer(String userId, String chatId, String text) {
@@ -35,6 +43,10 @@ class TelegramDialog {
             if ((command.equals("/link") || command.equals("/start")) && !argument.isEmpty()) return link(argument, userId);
             if (command.equals("/link")) return "Envoyez le code affiché dans E-Bank : /link CODE";
             if (command.equals("/start") || command.equals("/aide") || command.equals("/help")) return help(userId);
+            if (command.equals("/credit")) return startCredit(userId, argument);
+            if (command.equals("/annuler")) return cancel(userId);
+            Optional<CreditConversation.Draft> draft = conversation.draft(userId);
+            if (draft.isPresent() && !command.startsWith("/")) return continueCredit(userId, draft.get(), message);
             if (allowedUsers.contains(userId)) return agent.chat(new Prompt(message), "telegram:" + chatId);
             return linked(userId).isPresent() ? help(userId) : NOT_LINKED + "\n\nVotre identifiant Telegram est " + userId + ".";
         } catch (CreditDeskException e) {
@@ -56,7 +68,76 @@ class TelegramDialog {
     }
 
     static String commands() {
-        return "Commandes :\n/aide : cette aide";
+        return """
+                Commandes :
+                /credit : demander un crédit (exemple : /credit 50000 24)
+                /annuler : abandonner la demande en cours
+                /aide : cette aide""";
+    }
+
+    // ---- credit request: amount, duration, summary, then an explicit "oui" ----
+
+    private String startCredit(String userId, String argument) {
+        Optional<String> name = linked(userId);
+        if (name.isEmpty()) return NOT_LINKED;
+        CreditConversation.Draft draft = conversation.start();
+        conversation.save(userId, draft);
+        if (argument.isBlank()) return "Nouvelle demande de crédit pour " + name.get() + ".\n\n" + askAmount();
+        // "/credit 50000 24": both answers at once
+        String[] parts = argument.split("\\s+(?=\\d+\\s*(mois|ans?)?\\s*$)", 2);
+        String reply = continueCredit(userId, draft, parts[0]);
+        Optional<CreditConversation.Draft> next = conversation.draft(userId);
+        if (parts.length == 2 && next.isPresent() && next.get().step() == CreditConversation.Step.DURATION) {
+            return continueCredit(userId, next.get(), parts[1]);
+        }
+        return reply;
+    }
+
+    private String continueCredit(String userId, CreditConversation.Draft draft, String text) {
+        return switch (draft.step()) {
+            case AMOUNT -> {
+                Optional<BigDecimal> amount = CreditConversation.amountOf(text);
+                if (amount.isEmpty() || !CreditConversation.inRange(amount.get())) {
+                    yield "Montant non valide. " + askAmount();
+                }
+                conversation.save(userId, draft.next(CreditConversation.Step.DURATION, amount.get(), null, conversation.now()));
+                yield "Montant : " + CreditConversation.mad(amount.get()) + ".\nSur combien de mois ? Entre 3 et 360 (exemple : 24 ou 2 ans).";
+            }
+            case DURATION -> {
+                Optional<Integer> months = CreditConversation.monthsOf(text);
+                if (months.isEmpty() || !CreditConversation.inRange(months.get())) {
+                    yield "Durée non valide. Indiquez un nombre de mois entre 3 et 360.";
+                }
+                conversation.save(userId, draft.next(CreditConversation.Step.CONFIRM, draft.amount(), months.get(), conversation.now()));
+                yield summary(draft.amount(), months.get());
+            }
+            case CONFIRM -> {
+                if (CreditConversation.isNo(text)) yield cancel(userId);
+                if (!CreditConversation.isYes(text)) {
+                    yield "Répondez « oui » pour envoyer la demande, ou « non » pour l'annuler.";
+                }
+                // the only place where a request is sent, and only with the Telegram id of the sender
+                conversation.forget(userId);
+                String reference = credit.submitCreditRequest(userId, draft.amount(), draft.months());
+                yield "Demande enregistrée. Référence : " + reference + "\nStatut : en attente de la décision d'un conseiller."
+                        + "\nVous la retrouvez dans E-Bank, page Credit.";
+            }
+        };
+    }
+
+    private String cancel(String userId) {
+        boolean had = conversation.draft(userId).isPresent();
+        conversation.forget(userId);
+        return had ? "Demande annulée. Rien n'a été envoyé." : "Aucune demande en cours.";
+    }
+
+    private static String askAmount() {
+        return "Quel montant souhaitez-vous emprunter ? Entre 1 000 et 2 000 000 MAD (exemple : 50000).";
+    }
+
+    static String summary(BigDecimal amount, int months) {
+        return "Récapitulatif de votre demande :\n- Montant : " + CreditConversation.mad(amount)
+                + "\n- Durée : " + months + " mois\n\nRépondez « oui » pour l'envoyer, ou « non » pour l'annuler.";
     }
 
     private Optional<String> linked(String userId) {
