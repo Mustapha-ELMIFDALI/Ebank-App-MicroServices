@@ -1,0 +1,34 @@
+<div class="card mt-3 telegram-card">
+  <div class="card-body p-4">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <h2 class="h5 mb-0"><i class="bi bi-telegram me-2 text-primary" aria-hidden="true"></i>Telegram</h2>
+      @if (status()?.linked) {
+        <span class="badge text-bg-success">Linked</span>
+      }
+    </div>
+
+    @if (error()) {
+      <p class="alert alert-danger py-2" role="alert">{{ error() }}</p>
+    }
+
+    @if (status()?.linked) {
+      <p class="text-body-secondary mb-3">
+        Linked on {{ status()!.linkedAt | date: 'dd/MM/yyyy HH:mm' }}. Send <code>/credit</code> to the bot to request a credit from Telegram.
+      </p>
+      <button type="button" class="btn btn-sm btn-outline-secondary unlink" [disabled]="busy()" (click)="unlink()">Unlink Telegram</button>
+    } @else if (code(); as c) {
+      <p class="mb-2">Send this message to {{ c.botUsername ? '@' + c.botUsername : 'the E-Bank bot' }}:</p>
+      <p class="telegram-code mb-2"><code>/link {{ c.code }}</code></p>
+      <p class="small text-body-secondary mb-3">The code works once, until {{ c.expiresAt | date: 'HH:mm' }}.</p>
+      <div class="d-flex flex-wrap gap-2">
+        @if (c.botUsername) {
+          <a class="btn btn-primary btn-sm" [href]="botLink(c)" target="_blank" rel="noopener">Open Telegram</a>
+        }
+        <button type="button" class="btn btn-sm btn-outline-secondary" (click)="refresh()">I sent it</button>
+      </div>
+    } @else {
+      <p class="text-body-secondary mb-3">Link your Telegram account to request a credit from the bot. Your requests from both places appear here.</p>
+      <button type="button" class="btn btn-sm btn-outline-primary link-telegram" [disabled]="busy()" (click)="newCode()">Link Telegram</button>
+    }
+  </div>
+</div>

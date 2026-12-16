@@ -655,6 +655,7 @@ que le montant et la durée, un client ne peut pas déposer au nom d'un autre.
 |---|---|---|
 | `client1` (Amina Alaoui) | `client1-demo` | CLIENT |
 | `client2` (Youssef Bennani) | `client2-demo` | CLIENT |
+| `mustapha` (Mustapha El Mifdali) | `mustapha-demo` | CLIENT |
 | `conseiller1` (Karim Tazi) | `conseiller1-demo` | CONSEILLER |
 
 Console d'administration Keycloak : <http://localhost:8080/admin>, `admin` / `admin` par défaut (variable `KEYCLOAK_ADMIN_PASSWORD`).

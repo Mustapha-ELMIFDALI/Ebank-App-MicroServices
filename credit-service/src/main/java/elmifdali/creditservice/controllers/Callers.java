@@ -7,11 +7,11 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import java.util.Collection;
 import java.util.Map;
 
-final class Callers {
+public final class Callers {
     private Callers() {
     }
 
-    static Requester of(Jwt jwt) {
+    public static Requester of(Jwt jwt) {
         String name = jwt.getClaimAsString("name");
         if (name == null || name.isBlank()) name = jwt.getClaimAsString("preferred_username");
         return new Requester(jwt.getSubject(), name, jwt.getClaimAsString("email"), isAdvisor(jwt));

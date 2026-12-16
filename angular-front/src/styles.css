@@ -150,6 +150,7 @@ h1, h2, h3, .h1, .h2, .h3, .h4 { letter-spacing: -0.02em; font-weight: 600; }
 td.person { white-space: nowrap; }
 .sort { padding: 0; border: 0; background: none; color: inherit; font: inherit; white-space: nowrap; }
 .accounts-table td { white-space: nowrap; }
+.telegram-code code { display: inline-block; padding: .5rem .85rem; border-radius: .6rem; background: var(--eb-mint); color: var(--eb-green); font-size: 1.15rem; font-weight: 700; letter-spacing: .06em; }
 .reference { white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 .skip-link { position: fixed; top: .5rem; left: .5rem; z-index: 1100; translate: 0 -200%; }

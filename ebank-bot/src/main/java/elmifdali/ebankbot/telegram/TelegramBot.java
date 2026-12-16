@@ -2,11 +2,11 @@ package elmifdali.ebankbot.telegram;
 
 import elmifdali.ebankbot.agents.EBankAgent;
 import elmifdali.ebankbot.channels.ChannelText;
+import elmifdali.ebankbot.credit.CreditDesk;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
@@ -30,22 +30,22 @@ public class TelegramBot implements LongPollingSingleThreadUpdateConsumer {
     private static final int MESSAGE_LIMIT = 4096;
 
     private final String token;
-    private final Set<String> allowedUsers;
-    private final EBankAgent agent;
+    private final TelegramDialog dialog;
     private final TelegramClient client;
     private TelegramBotsLongPollingApplication polling;
 
     @Autowired
     public TelegramBot(@Value("${telegram.bot.token}") String token,
                        @Value("${telegram.bot.allowed-users:}") Set<String> allowedUsers,
-                       EBankAgent agent) {
-        this(token, allowedUsers, agent, new OkHttpTelegramClient(token));
+                       EBankAgent agent, CreditDesk credit) {
+        this(token, allowedUsers, agent, credit, new OkHttpTelegramClient(token));
     }
 
-    TelegramBot(String token, Set<String> allowedUsers, EBankAgent agent, TelegramClient client) {
+    TelegramBot(String token, Set<String> allowedUsers, EBankAgent agent, CreditDesk credit, TelegramClient client) {
         this.token = token;
-        this.allowedUsers = allowedUsers;
-        this.agent = agent;
+        // the agent knows every customer: only the ids of TELEGRAM_ALLOWED_USERS talk to it.
+        // Linked clients use the credit commands, for their own requests only.
+        this.dialog = new TelegramDialog(allowedUsers, agent, credit);
         this.client = client;
     }
 
@@ -72,19 +72,9 @@ public class TelegramBot implements LongPollingSingleThreadUpdateConsumer {
         var message = update.getMessage();
         String chatId = String.valueOf(message.getChatId());
         try {
-            String userId = String.valueOf(message.getFrom().getId());
-            // closed by default: the web app needs a login, the bot must not be a way around it
-            if (!allowedUsers.contains(userId)) {
-                send(chatId, "Accès non autorisé. Votre identifiant est " + userId + " : ajoutez-le à TELEGRAM_ALLOWED_USERS.");
-                return;
-            }
-            String query = message.getText();
-            if (query.startsWith("/start")) {
-                send(chatId, "Bonjour, je suis l'assistant E-Bank. Posez-moi une question sur les clients ou les comptes.");
-                return;
-            }
             client.execute(SendChatAction.builder().chatId(chatId).action("typing").build());
-            send(chatId, agent.chat(new Prompt(query), "telegram:" + chatId));
+            String userId = String.valueOf(message.getFrom().getId());
+            send(chatId, dialog.answer(userId, chatId, message.getText()));
         } catch (Exception e) {
             log.error("Telegram message not handled ({})", e.getClass().getSimpleName());
         }

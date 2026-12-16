@@ -8,6 +8,7 @@ import { errorMessageOf } from '../../model/request-state.model';
 import { CreditService } from '../../services/credit.service';
 import { Notice } from '../../shared/notice/notice';
 import { parseAmount } from '../accounts/amount';
+import { TelegramLink } from './telegram-link';
 
 const MIN_AMOUNT = 1000;
 const MAX_AMOUNT = 2_000_000;
@@ -15,7 +16,7 @@ const MAX_AMOUNT = 2_000_000;
 // The client fills the form, reads the summary, then confirms: only the confirmation sends the request
 @Component({
   selector: 'app-credits',
-  imports: [DatePipe, DecimalPipe, FormField, Notice],
+  imports: [DatePipe, DecimalPipe, FormField, Notice, TelegramLink],
   templateUrl: './credits.html',
 })
 export class Credits {

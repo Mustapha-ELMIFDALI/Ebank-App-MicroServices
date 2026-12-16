@@ -65,3 +65,15 @@ export function durationLabel(seconds: number | null): string {
   const rest = seconds % 60;
   return rest ? `${minutes} min ${rest} s` : `${minutes} min`;
 }
+
+export interface TelegramLinkCode {
+  code: string;
+  expiresAt: string;
+  botUsername: string;
+}
+
+export interface TelegramLinkStatus {
+  linked: boolean;
+  linkedAt: string | null;
+  botUsername: string;
+}

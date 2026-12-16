@@ -22,6 +22,7 @@
     "realm": [
       { "name": "CLIENT", "description": "Submits credit requests and reads only their own" },
       { "name": "CONSEILLER", "description": "Reads and decides every credit request, opens the dashboard" },
+      { "name": "EBANK_BOT", "description": "Service account of ebank-bot: calls the credit-service MCP tools for linked Telegram users" },
       { "name": "offline_access", "description": "${role_offline-access}" },
       { "name": "uma_authorization", "description": "${role_uma_authorization}" },
       {
@@ -60,6 +61,21 @@
       "optionalClientScopes": ["offline_access"]
     },
     {
+      "clientId": "ebank-bot",
+      "name": "E-Bank Telegram bot",
+      "description": "Service account of ebank-bot (client credentials). The secret comes from EBANK_BOT_CLIENT_SECRET in .env.",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${EBANK_BOT_CLIENT_SECRET}",
+      "protocol": "openid-connect",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": ["roles", "basic"]
+    },
+    {
       "clientId": "ebank-tests",
       "name": "E-Bank automated tests",
       "description": "Lets tests/*.mjs get tokens with a password. Demo realm only: remove it outside a development machine.",
@@ -74,6 +90,12 @@
     }
   ],
   "users": [
+    {
+      "username": "service-account-ebank-bot",
+      "enabled": true,
+      "serviceAccountClientId": "ebank-bot",
+      "realmRoles": ["EBANK_BOT"]
+    },
     {
       "username": "client1",
       "email": "amina.client@ebank.test",
@@ -92,6 +114,16 @@
       "enabled": true,
       "emailVerified": true,
       "credentials": [{ "type": "password", "value": "client2-demo", "temporary": false }],
+      "realmRoles": ["default-roles-ebank"]
+    },
+    {
+      "username": "mustapha",
+      "email": "mustapha@ebank.test",
+      "firstName": "Mustapha",
+      "lastName": "El Mifdali",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [{ "type": "password", "value": "mustapha-demo", "temporary": false }],
       "realmRoles": ["default-roles-ebank"]
     },
     {

@@ -30,11 +30,26 @@ if (-not (Test-Path $envFile)) {
     throw 'Create .env from .env.example and set GEMINI_API_KEY first.'
 }
 
+# The secret of the ebank-bot service account is generated once and stays in .env
+$lines = @([IO.File]::ReadAllLines($envFile))
+if (-not ($lines -match '^EBANK_BOT_CLIENT_SECRET=.{32,}')) {
+    $bytes = New-Object byte[] 32
+    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    $secret = [BitConverter]::ToString($bytes).Replace('-', '').ToLower()
+    $lines = @($lines | Where-Object { $_ -notmatch '^EBANK_BOT_CLIENT_SECRET=' }) + "EBANK_BOT_CLIENT_SECRET=$secret"
+    [IO.File]::WriteAllLines($envFile, $lines)
+    Write-Host 'Generated EBANK_BOT_CLIENT_SECRET in .env'
+}
+
 # Kafka and Keycloak run in Docker. --wait returns once both answer their health checks
 if (-not $NoInfra) {
     Write-Host 'Starting Kafka and Keycloak...'
     & docker compose -f (Join-Path $root 'docker-compose.yml') up -d --wait
     if ($LASTEXITCODE -ne 0) { throw 'Kafka or Keycloak did not start. Is Docker Desktop running? Read: docker compose logs' }
+    # A realm imported earlier keeps its old values: give the ebank-bot client the secret of .env
+    $sync = 'K=/opt/keycloak/bin/kcadm.sh; $K config credentials --server http://localhost:8080 --realm master --user admin --password "$KC_BOOTSTRAP_ADMIN_PASSWORD" >/dev/null 2>&1 && ID=$($K get clients -r ebank -q clientId=ebank-bot --fields id --format csv --noquotes) && [ -n "$ID" ] && $K update clients/$ID -r ebank -s "secret=$EBANK_BOT_CLIENT_SECRET"'
+    & docker compose -f (Join-Path $root 'docker-compose.yml') exec -T keycloak bash -c $sync
+    if ($LASTEXITCODE -ne 0) { Write-Warning 'Could not set the ebank-bot secret in Keycloak: the Telegram credit commands will fail' }
 }
 
 function Wait-Url([string]$Url, [string]$Name, $Process) {

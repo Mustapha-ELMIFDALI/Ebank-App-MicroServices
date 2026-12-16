@@ -61,6 +61,9 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.GET, "/CREDIT-SERVICE/credits", "/CREDIT-SERVICE/credits/stats").hasRole(ADVISOR)
                         .pathMatchers(HttpMethod.POST, "/CREDIT-SERVICE/credits/*/decision", "/CREDIT-SERVICE/credits/*/events/replay").hasRole(ADVISOR)
                         .pathMatchers(HttpMethod.GET, "/CREDIT-SERVICE/credits/*").authenticated()
+                        // Telegram linking, from the client's own Angular session. The bot does not use the gateway
+                        .pathMatchers(HttpMethod.POST, "/CREDIT-SERVICE/telegram/link-code", "/CREDIT-SERVICE/telegram/unlink").hasRole(CLIENT)
+                        .pathMatchers(HttpMethod.GET, "/CREDIT-SERVICE/telegram/link").hasRole(CLIENT)
                         .pathMatchers(HttpMethod.GET, "/NOTIFICATION-SERVICE/notifications/mine").hasRole(CLIENT)
                         .pathMatchers(HttpMethod.POST, "/NOTIFICATION-SERVICE/notifications/*/seen").hasRole(CLIENT)
                         .anyExchange().denyAll())

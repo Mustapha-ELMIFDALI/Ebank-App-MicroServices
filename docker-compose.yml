@@ -36,6 +36,8 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
       KC_HEALTH_ENABLED: "true"
+      # secret of the ebank-bot service account, read by keycloak/ebank-realm.json (created in .env by start-all.ps1)
+      EBANK_BOT_CLIENT_SECRET: ${EBANK_BOT_CLIENT_SECRET:-}
     volumes:
       # the ebank realm: roles, clients and demo accounts, imported at the first start
       - ./keycloak:/opt/keycloak/data/import:ro
