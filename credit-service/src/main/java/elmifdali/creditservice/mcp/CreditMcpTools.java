@@ -16,6 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.List;
 import java.util.stream.Collectors;
 
 // Credit tools of the Telegram channel. The bot calls submitCreditRequest only after the client answered
@@ -52,6 +53,24 @@ public class CreditMcpTools {
         CreditRequest saved = credits.submit(links.clientOf(telegramUserId), request, Channel.TELEGRAM);
         return new SubmittedRequest(saved.getReference(), saved.getStatus().name(), saved.getAmount(),
                 saved.getDurationMonths(), saved.getCreatedAt());
+    }
+
+    public record TrackedRequest(String reference, String status, BigDecimal amount, int durationMonths, String channel,
+                                 String reason, Instant createdAt, Instant decidedAt) {
+    }
+
+    public record MyRequests(String clientName, List<TrackedRequest> requests) {
+    }
+
+    // Extension "suivi des demandes via Telegram": the linked client's own requests, from both channels
+    @McpTool(name = "getMyCreditRequests", description = "List the credit requests of the E-Bank client linked to this Telegram account, newest first, with their status and the advisor's reason")
+    public MyRequests getMyCreditRequests(@McpToolParam(description = "The numeric Telegram user id of the sender") String telegramUserId) {
+        var client = links.clientOf(telegramUserId);
+        List<TrackedRequest> mine = credits.mine(client).stream()
+                .map(r -> new TrackedRequest(r.getReference(), r.getStatus().name(), r.getAmount(), r.getDurationMonths(),
+                        r.getChannel().name(), r.getReason(), r.getCreatedAt(), r.getDecidedAt()))
+                .toList();
+        return new MyRequests(client.name(), mine);
     }
 
     // "amount must be at least 1000 MAD" reads as "Le montant must be..." otherwise

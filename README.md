@@ -22,6 +22,7 @@ La suite du projet ajoute les **demandes de crédit**, **Apache Kafka** et la co
 10. [Limites connues](#10-limites-connues)
 11. [Demandes de crédit, Kafka et Keycloak](#11-demandes-de-crédit-kafka-et-keycloak-suite-du-projet)
 12. [Améliorations de l'interface](#12-améliorations-de-linterface)
+13. [Partie 3 : Telegram, MCP et suivi des demandes](#13-partie-3--telegram-mcp-et-suivi-des-demandes)
 
 ## Fonctionnalités ajoutées au projet
 
@@ -485,6 +486,8 @@ Résultats du 11 décembre 2026 :
 | API, MCP et agent, de bout en bout | 32 | 0 | `node tests/api.test.mjs` |
 | Attaques de sécurité | 50 | 0 | `node tests/security.test.mjs` |
 | Collection Postman | 29 | 0 | Postman ou Newman |
+| Telegram par MCP : liaison, dépôt, suivi, droits (16 décembre) | 31 | 0 | `node tests/telegram.test.mjs` |
+| credit-service et bot, unitaires (16 décembre) | 43 | 0 | `.\mvnw.cmd test` dans `credit-service` et `ebank-bot` |
 
 Les scripts Node nécessitent que l'application soit démarrée. Ils se connectent avec les comptes de démonstration de
 Keycloak et créent des demandes de crédit, un client et un compte de test.
@@ -530,7 +533,6 @@ Les captures ci-dessous datent du 22 novembre 2026, avant Keycloak.
 - Le realm Keycloak de démonstration contient des mots de passe connus et le client `ebank-tests`, qui accepte un mot de passe :
   à retirer en dehors d'un poste de développement. Keycloak tourne en mode `start-dev`, sans HTTPS.
 - Kafka n'a qu'un nœud, sans réplication.
-- Le dépôt d'une demande depuis Telegram par MCP est prévu dans la partie 3.
 - Le service de configuration et le déploiement Docker des microservices ne font pas partie de cette version.
 - Discord reste à tester avec un vrai bot.
 
@@ -558,8 +560,9 @@ flowchart LR
     CR -->|outbox puis credit.created<br/>clé = référence| K[(Kafka :9092)]
     CR -->|outbox puis credit.decided<br/>clé = référence| K
     K -->|credit.decided| NS
-    T([Client sur Telegram]) -.->|partie 3 : outil MCP| BOT[ebank-bot :8058]
-    BOT -.->|MCP| CR
+    T([Client sur Telegram]) -->|/link, /credit, /mesdemandes| BOT[ebank-bot :8058]
+    BOT -->|token du compte de service ebank-bot| KC
+    BOT -->|outils MCP sur /mcp| CR
 ```
 
 | Service | Port | Rôle | Données |
@@ -569,8 +572,8 @@ flowchart LR
 | Keycloak | 8080 | Connexion OpenID Connect, rôles `CLIENT` et `CONSEILLER` | volume Docker `keycloak-data` |
 | Kafka | 9092 | Topics `credit.created` et `credit.decided`, 3 partitions | dans le conteneur |
 
-Le dépôt depuis Telegram par MCP est la partie 3 du travail. `credit-service` est déjà prêt à l'accepter :
-le même service enregistre les demandes des deux canaux et le canal est conservé (`ANGULAR` ou `TELEGRAM`).
+Le même `credit-service` enregistre les demandes des deux canaux et garde le canal (`ANGULAR` ou `TELEGRAM`).
+Le parcours Telegram est décrit dans la [partie 13](#13-partie-3--telegram-mcp-et-suivi-des-demandes).
 
 ### 11.2 Lancement
 
@@ -645,6 +648,8 @@ Les droits sont appliqués côté serveur :
 | Décider `POST /credits/{reference}/decision` | non (403) | oui |
 | Tableau de bord `GET /credits/stats` | non (403) | oui |
 | Ses notifications `GET /notifications/mine` | oui | non |
+| Créer un code de liaison Telegram `POST /telegram/link-code` | oui | non |
+| Outils MCP `/mcp` | non (403) | non (403) : réservés au compte de service `ebank-bot` |
 
 `credit-service` lit l'identité du client dans le token (`sub`, `name`, `email`) : le corps de la requête ne contient
 que le montant et la durée, un client ne peut pas déposer au nom d'un autre.
@@ -746,3 +751,94 @@ de l'application : vert, sauge, touches dorées et un rappel discret du zellige.
 Chaque image est recadrée autour de son sujet. Dans les bannières, le visuel se place à droite sur la carte, avec un
 halo menthe, et le titre reste lisible à gauche ; sur téléphone, le visuel passe au-dessus du texte. Les visuels ont été
 générés par intelligence artificielle.
+
+---
+
+## 13. Partie 3 : Telegram, MCP et suivi des demandes
+
+Le client dépose une demande de crédit depuis le bot Telegram, avec la même règle et la même identité que sur le web,
+et suit ensuite ses demandes depuis le bot. Extension choisie : **suivi des demandes via Telegram**.
+
+### 13.1 Parcours
+
+```mermaid
+sequenceDiagram
+    actor C as Client
+    participant W as Angular
+    participant T as Telegram
+    participant B as ebank-bot
+    participant K as Keycloak
+    participant S as credit-service
+    C->>W: page Credit, « Link Telegram » (session Keycloak)
+    W->>S: POST /telegram/link-code (token client)
+    S-->>W: code à usage unique, valable 10 minutes
+    C->>T: /link CODE
+    T->>B: message (identifiant Telegram de l'expéditeur)
+    B->>K: token du compte de service ebank-bot
+    B->>S: MCP linkTelegramAccount(code, identifiant Telegram)
+    S-->>B: compte lié au client du code
+    C->>T: /credit, montant, durée
+    B-->>C: récapitulatif, « Répondez oui »
+    C->>T: oui
+    B->>S: MCP submitCreditRequest(identifiant Telegram, montant, durée)
+    S->>S: client lié, règles du formulaire, canal TELEGRAM, outbox Kafka
+    S-->>B: référence
+    B-->>C: Référence CR-AAAAMMJJ-XXXXXX
+    C->>T: /mesdemandes
+    B->>S: MCP getMyCreditRequests(identifiant Telegram)
+    S-->>B: ses demandes, statut et motif
+```
+
+### 13.2 Ce qui garantit l'identité
+
+| Règle | Mise en œuvre |
+|---|---|
+| Le client associe Telegram depuis une session Angular authentifiée | Le code de liaison est créé par `POST /telegram/link-code`, avec le token Keycloak du client. Il sert une seule fois et expire après 10 minutes. |
+| La demande est rattachée à l'identité vérifiée | Les outils MCP reçoivent l'identifiant Telegram que Telegram a mis dans le message, jamais une valeur écrite dans la conversation. `credit-service` retrouve le client lié à cet identifiant. |
+| Seul le bot appelle les outils MCP | `/mcp` exige le rôle `EBANK_BOT`, porté uniquement par le compte de service `ebank-bot` (client credentials). Un token client reçoit 403. |
+| L'agent Gemini ne peut pas déposer | Le client MCP vers `credit-service` est créé par le code du bot (`CreditDesk`) et n'est pas donné à l'agent. |
+| Un échange interrompu ne crée rien | Le brouillon reste dans la mémoire du bot jusqu'au « oui ». « non », `/annuler` ou 15 minutes sans réponse l'effacent. |
+| Une liaison par personne | Un compte Telegram par client, un client par compte Telegram. Le client peut délier depuis Angular. |
+
+Le secret du compte de service n'est pas dans le dépôt : `scripts/start-all.ps1` le crée dans `.env`
+(`EBANK_BOT_CLIENT_SECRET`) et le donne à Keycloak par `docker-compose.yml`.
+
+### 13.3 Outils MCP de credit-service
+
+| Outil | Rôle |
+|---|---|
+| `linkTelegramAccount(code, telegramUserId)` | Lie le compte Telegram au client qui a créé le code |
+| `getTelegramLink(telegramUserId)` | Indique si le compte est lié, et à qui |
+| `submitCreditRequest(telegramUserId, amount, durationMonths)` | Enregistre la demande du client lié, canal `TELEGRAM`, après le « oui » |
+| `getMyCreditRequests(telegramUserId)` | Extension : liste les demandes du client lié, avec statut et motif |
+
+### 13.4 Commandes du bot
+
+| Commande | Effet |
+|---|---|
+| `/link CODE` | Lie le compte Telegram (le bouton « Open Telegram » d'E-Bank envoie aussi `/start CODE`) |
+| `/credit` | Démarre une demande : montant, durée, récapitulatif, puis « oui » ou « non » |
+| `/credit 50000 24` | Les deux réponses en une fois, puis le récapitulatif |
+| `/mesdemandes` | Statut des demandes du client, web et Telegram, avec le motif du conseiller |
+| `/annuler` | Abandonne la demande en cours, rien n'est envoyé |
+| `/aide` | Aide |
+
+Un compte Telegram non lié reçoit les étapes de liaison. Les identifiants de `TELEGRAM_ALLOWED_USERS` gardent
+en plus l'accès à l'agent Gemini, qui connaît tous les clients.
+
+### 13.5 Configuration
+
+| Variable | Utilité |
+|---|---|
+| `TELEGRAM_BOT_TOKEN` | Token du bot (@BotFather) |
+| `TELEGRAM_BOT_USERNAME` | Nom du bot sans @, affiché dans E-Bank à côté du code |
+| `EBANK_BOT_CLIENT_SECRET` | Secret du compte de service, créé par `start-all.ps1` |
+
+### 13.6 Démonstration
+
+Le script pas à pas est dans [docs/DEMO.md](docs/DEMO.md). Les vérifications automatiques :
+
+```powershell
+node tests\telegram.test.mjs
+```
+

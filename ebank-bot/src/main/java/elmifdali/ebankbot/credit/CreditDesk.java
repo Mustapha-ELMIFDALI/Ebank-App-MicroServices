@@ -13,6 +13,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -50,6 +51,13 @@ public class CreditDesk {
         Map<String, Object> answer = call("submitCreditRequest",
                 Map.of("telegramUserId", telegramUserId, "amount", amount, "durationMonths", durationMonths));
         return String.valueOf(answer.get("reference"));
+    }
+
+    // The linked client's own requests, newest first (extension: tracking from Telegram)
+    public List<Map<String, Object>> myCreditRequests(String telegramUserId) {
+        Map<String, Object> answer = call("getMyCreditRequests", Map.of("telegramUserId", telegramUserId));
+        if (!(answer.get("requests") instanceof List<?> list)) return List.of();
+        return list.stream().filter(Map.class::isInstance).map(item -> copy((Map<?, ?>) item)).toList();
     }
 
     Map<String, Object> call(String tool, Map<String, Object> arguments) {

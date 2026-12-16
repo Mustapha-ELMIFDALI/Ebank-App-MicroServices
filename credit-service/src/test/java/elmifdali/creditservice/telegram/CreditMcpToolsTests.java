@@ -55,4 +55,20 @@ class CreditMcpToolsTests {
         assertThatThrownBy(() -> tools.submitCreditRequest("5002", new BigDecimal("5000"), 400)).hasMessageContaining("at most 360");
         assertThat(requests.count()).isEqualTo(before);
     }
+
+    @Test
+    void tracksOnlyTheRequestsOfTheLinkedClient() {
+        Requester amina = new Requester(UUID.randomUUID().toString(), "Amina Alaoui", "amina@example.com", false);
+        Requester youssef = new Requester(UUID.randomUUID().toString(), "Youssef Bennani", "youssef@example.com", false);
+        links.link(links.newCode(amina).getCode(), "5101");
+        links.link(links.newCode(youssef).getCode(), "5102");
+        String mine = tools.submitCreditRequest("5101", new BigDecimal("20000"), 12).reference();
+        String theirs = tools.submitCreditRequest("5102", new BigDecimal("30000"), 24).reference();
+
+        var tracked = tools.getMyCreditRequests("5101");
+        assertThat(tracked.clientName()).isEqualTo("Amina Alaoui");
+        assertThat(tracked.requests()).extracting(CreditMcpTools.TrackedRequest::reference).contains(mine).doesNotContain(theirs);
+        assertThat(tracked.requests()).allMatch(r -> r.status().equals("PENDING") && r.channel().equals("TELEGRAM"));
+        assertThatThrownBy(() -> tools.getMyCreditRequests("5999")).hasMessageContaining("403");
+    }
 }

@@ -7,6 +7,8 @@ import org.springframework.ai.chat.prompt.Prompt;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
@@ -45,6 +47,7 @@ class TelegramDialog {
             if (command.equals("/start") || command.equals("/aide") || command.equals("/help")) return help(userId);
             if (command.equals("/credit")) return startCredit(userId, argument);
             if (command.equals("/annuler")) return cancel(userId);
+            if (command.equals("/mesdemandes") || command.equals("/suivi")) return myRequests(userId);
             Optional<CreditConversation.Draft> draft = conversation.draft(userId);
             if (draft.isPresent() && !command.startsWith("/")) return continueCredit(userId, draft.get(), message);
             if (allowedUsers.contains(userId)) return agent.chat(new Prompt(message), "telegram:" + chatId);
@@ -71,6 +74,7 @@ class TelegramDialog {
         return """
                 Commandes :
                 /credit : demander un crédit (exemple : /credit 50000 24)
+                /mesdemandes : voir le statut de vos demandes
                 /annuler : abandonner la demande en cours
                 /aide : cette aide""";
     }
@@ -123,6 +127,37 @@ class TelegramDialog {
                         + "\nVous la retrouvez dans E-Bank, page Credit.";
             }
         };
+    }
+
+    // ---- extension: the status of the client's own requests ----
+
+    private String myRequests(String userId) {
+        if (linked(userId).isEmpty()) return NOT_LINKED;
+        List<Map<String, Object>> requests = credit.myCreditRequests(userId);
+        if (requests.isEmpty()) return "Vous n'avez encore aucune demande de crédit. Envoyez /credit pour en faire une.";
+        StringBuilder text = new StringBuilder("Vos demandes de crédit (" + requests.size() + ") :");
+        for (Map<String, Object> r : requests.subList(0, Math.min(10, requests.size()))) {
+            text.append("\n\n").append(r.get("reference")).append(" (").append(channelOf(r.get("channel"))).append(")")
+                    .append("\n").append(CreditConversation.mad(new BigDecimal(String.valueOf(r.get("amount")))))
+                    .append(" sur ").append(r.get("durationMonths")).append(" mois")
+                    .append("\nStatut : ").append(statusOf(r.get("status")));
+            if (r.get("reason") != null) text.append("\nMotif : ").append(r.get("reason"));
+        }
+        if (requests.size() > 10) text.append("\n\nLes autres sont dans E-Bank, page Credit.");
+        return text.toString();
+    }
+
+    static String statusOf(Object status) {
+        return switch (String.valueOf(status)) {
+            case "PENDING" -> "en attente";
+            case "ACCEPTED" -> "acceptée";
+            case "REFUSED" -> "refusée";
+            default -> String.valueOf(status).toLowerCase(Locale.ROOT);
+        };
+    }
+
+    private static String channelOf(Object channel) {
+        return "TELEGRAM".equals(String.valueOf(channel)) ? "Telegram" : "web";
     }
 
     private String cancel(String userId) {

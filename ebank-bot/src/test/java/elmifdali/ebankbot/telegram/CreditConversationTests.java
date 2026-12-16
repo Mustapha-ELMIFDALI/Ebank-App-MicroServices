@@ -11,6 +11,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -118,6 +120,24 @@ class CreditConversationTests {
         assertThat(CreditConversation.monthsOf("2 ans")).contains(24);
         assertThat(CreditConversation.isYes("Oui !")).isTrue();
         assertThat(CreditConversation.isYes("ouii")).isFalse();
+    }
+
+    @Test
+    void listsTheStatusOfTheClientsOwnRequests() {
+        when(credit.myCreditRequests("7")).thenReturn(List.of(
+                Map.of("reference", "CR-20261216-TTTTT2", "status", "REFUSED", "amount", 50000, "durationMonths", 24,
+                        "channel", "TELEGRAM", "reason", "Revenus insuffisants"),
+                Map.of("reference", "CR-20261215-WWWWW3", "status", "PENDING", "amount", 12000.5, "durationMonths", 12, "channel", "ANGULAR")));
+        assertThat(say("/mesdemandes")).contains("(2)", "CR-20261216-TTTTT2 (Telegram)", "50 000,00 MAD sur 24 mois",
+                "Statut : refusée", "Motif : Revenus insuffisants", "CR-20261215-WWWWW3 (web)", "12 000,50 MAD", "Statut : en attente");
+        verify(credit).myCreditRequests("7");
+    }
+
+    @Test
+    void anUnlinkedAccountHasNoRequestsToTrack() {
+        when(credit.linkedClient("8")).thenReturn(Optional.empty());
+        assertThat(dialog.answer("8", "43", "/mesdemandes")).contains("/link CODE");
+        verify(credit, never()).myCreditRequests(any());
     }
 
     static final class MovableClock extends Clock {

@@ -100,5 +100,24 @@ const after = (await call('/CREDIT-SERVICE/credits/stats', advisor)).j;
 ok('the advisor dashboard counts it', after.pending === before.pending + 1, `${before.pending} -> ${after.pending}`);
 ok('the advisor sees the Telegram request', (await call('/CREDIT-SERVICE/credits?status=PENDING', advisor)).j.some(r => r.reference === sent.data.reference && r.channel === 'TELEGRAM'));
 
+// extension: the client follows their own requests from Telegram
+const tracked = await mcp.call('getMyCreditRequests', { telegramUserId: telegramId });
+ok('tracking lists the Telegram request as pending', tracked.data?.requests?.some(r => r.reference === sent.data.reference && r.status === 'PENDING' && r.channel === 'TELEGRAM'));
+const clientRefs = new Set(mine.map(r => r.reference));
+ok('tracking shows only the linked client requests', tracked.data.requests.every(r => clientRefs.has(r.reference) || r.reference === sent.data.reference), `${tracked.data.requests.length} requests`);
+ok('tracking refuses an unlinked account', (await mcp.call('getMyCreditRequests', { telegramUserId: '1' + telegramId })).error);
+
+const decided = await call(`/CREDIT-SERVICE/credits/${sent.data.reference}/decision`, advisor, { decision: 'REFUSED', reason: 'Revenus insuffisants' });
+ok('the advisor decides the Telegram request', decided.s === 200 && decided.j.status === 'REFUSED');
+const afterDecision = await mcp.call('getMyCreditRequests', { telegramUserId: telegramId });
+const updated = afterDecision.data.requests.find(r => r.reference === sent.data.reference);
+ok('tracking shows the decision and its reason', updated?.status === 'REFUSED' && updated.reason === 'Revenus insuffisants');
+let notified = [];
+for (let i = 0; i < 40 && !notified.length; i++) {
+  notified = (await call('/NOTIFICATION-SERVICE/notifications/mine', client)).j.filter?.(n => n.reference === sent.data.reference) ?? [];
+  if (!notified.length) await new Promise(r => setTimeout(r, 500));
+}
+ok('the client is notified through Kafka', notified.length === 1 && notified[0].status === 'REFUSED');
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exitCode = fail ? 1 : 0;
